@@ -32,7 +32,7 @@ JavaScriptCore의 비공개 실행 시간 제한 함수 대신 앱에 소스로 
 - Apple Developer Program 가입 및 App Store Connect 앱 등록.
 - 배포용 Bundle ID·개발 팀·배포 인증서·프로비저닝 프로파일·필요한 App Group 권한 설정.
 - App Store Connect용 프로파일 세 개와 App Store Connect API 키를 GitHub에 등록하고 **iOS TestFlight** 워크플로를 실행한다([배포 안내](DISTRIBUTION.md#testflight-업로드-워크플로)). 서명 없는 Debug IPA 워크플로의 결과는 Windows Sideloadly 설치용이며 TestFlight에 올릴 수 없다.
-- 앱과 확장에 설정 저장·앱 파일/사용자 선택 파일 메타데이터·타이머의 required reason API 선언을 포함했다. 최종 서명 archive에서 실제 API 사용과 개인정보 공개 내용을 다시 확인한다. [Apple 문서](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)
+- 앱과 확장에 설정 저장·앱 파일/사용자 선택 파일 메타데이터·타이머의 required reason API 선언을 포함했다. 앱은 내장 Codex 정적 라이브러리(SQLite·Rust `nix`)가 `statfs`/`fstatfs`/`fstatvfs`를 import하므로 디스크 공간(E174.1)도 선언한다(실제 쓰임은 파일 시스템 종류 확인이라 딱 맞는 이유가 없어 가장 가까운 것을 골랐다). CI의 `.github/scripts/check-privacy-manifests.py`가 각 .app/.appex의 매니페스트 유무와 `plutil -lint`, Mach-O import·selector 기준 미선언 범주를 검사한다. 최종 서명 archive에서 실제 API 사용과 개인정보 공개 내용을 다시 확인한다. [Apple 문서](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)
 - 앱 정보·아이콘·스크린샷·개인정보 공개 내용·지원/개인정보 URL과 베타 심사 정보 작성. 암호화는 `ITSAppUsesNonExemptEncryption = NO`로 선언했다(HTTPS·OS 암호 기능만 사용).
 - **베타 앱 심사 정보 → 메모**에 [영문 심사 메모](TESTFLIGHT_REVIEW_NOTES.txt)를, 빌드의 **테스트할 내용**에 [한글 테스트 안내](TESTFLIGHT_WHAT_TO_TEST.txt)를 붙여 넣는다. 이번 제출은 심사 담당자가 본인 ChatGPT 계정으로 로그인해 가상 eTL을 테스트하는 경로로 요청한다. 별도 GPT 서버를 추가하거나 개발자 ChatGPT 계정을 공유하지 않는다. 심사자의 추가 접근 요청은 심사 중 대응한다. [제출 준비 상태](TESTFLIGHT_REVIEW.md)를 함께 확인한다.
 
