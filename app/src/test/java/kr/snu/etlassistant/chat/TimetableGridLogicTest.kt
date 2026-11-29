@@ -59,6 +59,21 @@ class TimetableGridLogicTest {
         assertEquals("301동 302호", TimetableGridLogic.roomLabel("301-302(무선랜제공)"))
         assertEquals("43-1동 101호", TimetableGridLogic.roomLabel("43-1-101"))
         assertEquals("테니스장", TimetableGridLogic.roomLabel("테니스장"))
+    }
+
+    @Test fun branchRoomIsNotMistakenForBuildingSuffix() {
+        assertEquals("5동 101-2호", TimetableGridLogic.roomLabel("5-101-2"))
+        assertEquals("302동 310-7호", TimetableGridLogic.roomLabel("302-310-7"))
+        assertEquals("2동 210-A호", TimetableGridLogic.roomLabel("2-210-A"))
+        assertEquals("43-2동 B101호", TimetableGridLogic.roomLabel("43-2-B101"))
+        assertEquals("125-1동 201-1호", TimetableGridLogic.roomLabel("125-1-201-1"))
+        assertEquals("105-2동 1251호", TimetableGridLogic.roomLabel("105-2-1251"))
+        assertEquals("83동 B1호", TimetableGridLogic.roomLabel("83-B1"))
+        assertEquals("16-1동", TimetableGridLogic.roomLabel("16-1"))
+        assertEquals("71-2-체육관", TimetableGridLogic.roomLabel("71-2-체육관"))
+    }
+
+    @Test fun roomLabelFallsBackForUnknownShapes() {
         assertEquals("등록된 강의실 정보가 없어요", TimetableGridLogic.roomLabel(null))
     }
 }

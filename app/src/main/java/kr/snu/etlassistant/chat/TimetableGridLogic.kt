@@ -63,9 +63,28 @@ object TimetableGridLogic {
         )
     }
 
+    /**
+     * 수강편람 강의실 "동-호"를 "N동 M호"로 읽기 쉽게 바꾼다.
+     *
+     * 서울대 동번호·호실 목록(정보화본부 무선랜 현황, 관악·연건 약 5천 줄)을 보면
+     * - 하이픈이 붙은 동은 모두 "숫자-한 자리"다(10-1, 15-1, 25-1, 43-1, 43-2, 59-1, 71-2, 105-2, 125-1, 140-2, 152-1 …).
+     * - 호실은 101, 1251, B101, M201, L301, 301A, B1 처럼 두 글자 이상이고, 가지 호실은 "101-2", "210-A"처럼 뒤에 한 자리가 붙는다.
+     * 그래서 두 번째 조각이 숫자 한 자리일 때만 동 번호의 일부로 본다.
+     * "5-101-2" → 5동 101-2호, "43-1-101" → 43-1동 101호, "43-1" → 43-1동.
+     */
     fun roomLabel(raw: String?): String {
         val room = TimetableLogic.cleanRoom(raw) ?: return "등록된 강의실 정보가 없어요"
-        val numbered = Regex("^(\\d+(?:-\\d+)?)-(\\d+)$").matchEntire(room)
-        return numbered?.let { "${it.groupValues[1]}동 ${it.groupValues[2]}호" } ?: room
+        val parts = room.split('-').map { it.trim() }
+        if (parts.size < 2 || !parts[0].matches(BUILDING)) return room
+        val wing = parts[1].matches(WING)
+        val building = if (wing) "${parts[0]}-${parts[1]}" else parts[0]
+        val rest = parts.drop(if (wing) 2 else 1)
+        if (rest.isEmpty()) return "${building}동"
+        val roomNo = rest.joinToString("-")
+        return if (roomNo.matches(ROOM)) "${building}동 ${roomNo}호" else room
     }
+
+    private val BUILDING = Regex("\\d{1,3}")
+    private val WING = Regex("\\d")
+    private val ROOM = Regex("[A-Za-z]?\\d{1,4}[A-Za-z]?(-[0-9A-Za-z]{1,2})?")
 }
