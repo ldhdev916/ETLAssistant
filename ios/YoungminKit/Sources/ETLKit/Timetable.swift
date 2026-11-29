@@ -276,6 +276,29 @@ public enum TimetableLogic {
         return PAREN.replace(s, "").kTrim.nilIfEmpty
     }
 
+    /// 수강편람 강의실 "동-호"를 "N동 M호"로 읽기 쉽게 바꾼다(Kotlin `TimetableGridLogic.roomLabel`).
+    ///
+    /// 서울대 동번호·호실 목록을 보면 하이픈이 붙은 동은 모두 "숫자-한 자리"(43-1, 105-2 …)이고,
+    /// 호실은 101, 1251, B101, 301A, B1처럼 두 글자 이상이며 가지 호실은 "101-2", "210-A"처럼 뒤에 한 자리가 붙는다.
+    /// 그래서 두 번째 조각이 숫자 한 자리일 때만 동 번호의 일부로 본다.
+    /// "5-101-2" → 5동 101-2호, "43-1-101" → 43-1동 101호, "43-1" → 43-1동. 모양을 모르면 원문 그대로.
+    public static func roomLabel(_ raw: String?) -> String {
+        guard let room = cleanRoom(raw) else { return "등록된 강의실 정보가 없어요" }
+        let parts = room.split(separator: "-", omittingEmptySubsequences: false).map { String($0).kTrim }
+        guard parts.count >= 2, ROOM_BUILDING.matches(parts[0]) else { return room }
+        let wing = ROOM_WING.matches(parts[1])
+        let building = wing ? "\(parts[0])-\(parts[1])" : parts[0]
+        let rest = Array(parts.dropFirst(wing ? 2 : 1))
+        if rest.isEmpty { return "\(building)동" }
+        let roomNo = rest.joined(separator: "-")
+        return ROOM_NUMBER.matches(roomNo) ? "\(building)동 \(roomNo)호" : room
+    }
+
+    // Kotlin(Java) `\d`는 ASCII 숫자만 받으므로 [0-9]로 맞춘다.
+    private static let ROOM_BUILDING = KRegex("[0-9]{1,3}")
+    private static let ROOM_WING = KRegex("[0-9]")
+    private static let ROOM_NUMBER = KRegex("[A-Za-z]?[0-9]{1,4}[A-Za-z]?(-[0-9A-Za-z]{1,2})?")
+
     private static let PROFESSOR_ROLE = KRegex(
         "\\s*[（(][^()（）]*(?:교수|강사|교원|대표|담당|책임|instructor|professor)[^()（）]*[)）]", .ignoreCase)
 

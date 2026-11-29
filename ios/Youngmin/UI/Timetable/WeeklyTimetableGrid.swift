@@ -78,17 +78,9 @@ enum TimetableGridLogic {
         )
     }
 
-    /// "301-103" → "301동 103호". 없으면 "등록된 강의실 정보가 없어요".
-    static func roomLabel(_ raw: String?) -> String {
-        guard let room = TimetableLogic.cleanRoom(raw) else { return "등록된 강의실 정보가 없어요" }
-        let ns = room as NSString
-        if let m = ROOM.firstMatch(in: room, range: NSRange(location: 0, length: ns.length)) {
-            return "\(ns.substring(with: m.range(at: 1)))동 \(ns.substring(with: m.range(at: 2)))호"
-        }
-        return room
-    }
-
-    private static let ROOM = try! NSRegularExpression(pattern: "^(\\d+(?:-\\d+)?)-(\\d+)$")
+    /// "301-103" → "301동 103호", "5-101-2" → "5동 101-2호". 없으면 "등록된 강의실 정보가 없어요".
+    /// 규칙은 ETLKit `TimetableLogic.roomLabel`(Kotlin `TimetableGridLogic.roomLabel`과 같음).
+    static func roomLabel(_ raw: String?) -> String { TimetableLogic.roomLabel(raw) }
 }
 
 /// 과목색 9쌍(Kotlin `WeeklyTimetable.kt` `courseColors`): 배경 / 글자. courseId의 Kotlin `Long.hashCode()`로 고른다.
