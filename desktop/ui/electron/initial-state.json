@@ -1,0 +1,86 @@
+{
+  "starting": true,
+  "ready": false,
+  "status": "영민이를 준비하고 있어요",
+  "error": null,
+  "loggedIn": false,
+  "loginBusy": false,
+  "loginUrl": null,
+  "loginCode": null,
+  "etlConnected": false,
+  "etlBusy": false,
+  "courses": [],
+  "projects": [
+    {
+      "id": "integrated",
+      "name": "통합 프로젝트",
+      "kind": "integrated",
+      "courseIds": [],
+      "instructions": ""
+    }
+  ],
+  "activeProjectId": "integrated",
+  "activeChatId": "",
+  "visibleChatIds": [],
+  "models": [],
+  "sessions": [],
+  "agenda": {
+    "personal": [],
+    "academic": [],
+    "notices": [],
+    "settings": {
+      "onboarded": false,
+      "deadlines": true,
+      "announcements": true,
+      "grades": true,
+      "personal": true,
+      "completion": true
+    },
+    "announcements": []
+  },
+  "school": {
+    "settings": {
+      "casual": false,
+      "study": true,
+      "quiet": false,
+      "quietStart": 1320,
+      "quietEnd": 480,
+      "brief": false,
+      "briefTimes": [
+        480
+      ],
+      "classAlerts": true,
+      "classLead": 10,
+      "newFiles": true,
+      "changes": true,
+      "submissions": true,
+      "submitOk": true,
+      "examDone": true,
+      "hideContent": false,
+      "retentionDays": 0,
+      "deadlineWindows": [
+        4320,
+        1440,
+        180,
+        10
+      ],
+      "hideTimetable": [],
+      "theme": "light",
+      "updates": true
+    },
+    "courseModes": {},
+    "stats": [],
+    "timetable": {
+      "courses": [],
+      "errors": [],
+      "fetchedAt": 0
+    },
+    "changes": [],
+    "todayClasses": [],
+    "cancelledClasses": [],
+    "briefText": "",
+    "briefAt": 0,
+    "lastCleanup": null
+  },
+  "approvals": []
+}
