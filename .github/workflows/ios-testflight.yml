@@ -16,6 +16,7 @@ on:
       - '.github/workflows/ios-testflight.yml'
       - '.github/scripts/ios-firebase-distribute.py'
       - '.github/scripts/check-ios-private-apis.py'
+      - '.github/scripts/check-privacy-manifests.py'
       - '.github/scripts/ios-codex-lib.py'
       - '.github/scripts/test-ios-codex-lib.py'
       - '.github/actions/ios-codex-lib/**'

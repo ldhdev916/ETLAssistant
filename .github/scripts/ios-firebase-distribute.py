@@ -449,6 +449,11 @@ def build(env, kind="ad-hoc", *, verify_only=False):
                  "INFOPLIST_KEY_YoungminCodeModeRuntime=quickjs",
                  "INFOPLIST_KEY_YoungminCodexSourceRevision=" + CODEX_REVISION,
                  *[variable + "=" + profiles[bundle]["Name"] for bundle, _, variable in kind_targets]])
+            # App Store Connect rejects bundles whose required-reason API use is undeclared (ITMS-91053).
+            run([sys.executable, ROOT / ".github/scripts/check-privacy-manifests.py", "--source", ROOT / "ios",
+                 "--app", archive / "Products/Applications/Youngmin.app",
+                 "--expect-extensions", "YoungminWidgets.appex", "YoungminShare.appex",
+                 "--report", OUTPUT / "privacy-manifests.json"])
             options = temp / "ExportOptions.plist"
             options.write_bytes(plistlib.dumps(export_options(team, identity, profiles, kind)))
             exported = temp / "export"
