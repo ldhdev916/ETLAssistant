@@ -11,6 +11,7 @@ on:
       - '.github/scripts/ios-upright-png.swift'
       - '.github/scripts/check-privacy-manifests.py'
       - 'scripts/test-ios-privacy-manifests.py'
+      - '.github/scripts/check-ios-launch-screen.py'
   push:
     branches: [main, ios-port]
     paths:
@@ -22,6 +23,7 @@ on:
       - '.github/scripts/ios-upright-png.swift'
       - '.github/scripts/check-privacy-manifests.py'
       - 'scripts/test-ios-privacy-manifests.py'
+      - '.github/scripts/check-ios-launch-screen.py'
   workflow_dispatch:
 
 permissions:
@@ -44,6 +46,8 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
+      - name: Check launch screen image
+        run: python3 .github/scripts/check-ios-launch-screen.py
       - name: Check privacy manifests
         run: |
           python3 scripts/test-ios-privacy-manifests.py

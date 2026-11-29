@@ -27,16 +27,18 @@ struct RootView: View {
     }
 }
 
-/// 시작 화면: 전체 `brand_navy #181B35`, 가운데 로봇 약 144pt(로고 타일도 남색이라 경계가 보이지 않는다).
+/// 시작 화면: 전체 `brand_navy #181B35`, 화면 정가운데 로봇 144pt.
+/// 런치 스크린(Info.plist `UILaunchScreen`: `LaunchLogo`, 안전 영역 무시)과 같은 자산·크기·위치라 넘어갈 때 로봇이 움직이지 않는다.
 struct SplashView: View {
     var body: some View {
         ZStack {
-            YMColor.brandNavy.ignoresSafeArea()
-            Image("RobotLogo")
+            YMColor.brandNavy
+            Image("LaunchLogo")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 144, height: 144)
                 .accessibilityLabel("영민이 로고")
         }
+        .ignoresSafeArea()
     }
 }

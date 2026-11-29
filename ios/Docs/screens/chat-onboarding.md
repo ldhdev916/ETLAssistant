@@ -101,7 +101,7 @@ Android 원본에는 없는 iOS 전용 규칙. 기기 종류가 아니라 **가�
   - `robot_b3_mark.xml`은 남색 배경 사각형만 뺀 같은 로봇(투명 배경).
 - 상태: 없음(정적). 표시 시간은 시스템이 정한다(첫 Compose 프레임까지).
 - 동작: 자동 → `chat` (안내 끝/토큰 있음), → `onboarding-welcome` (그 밖).
-- SwiftUI 메모: Info.plist `UILaunchScreen` { `UIColorName` = `BrandNavy`(#181B35, 다크 모드도 같은 값), `UIImageName` = `robot_b3_mark`(투명 배경 PDF/SVG 벡터, 144pt 가운데), `UIImageRespectsSafeAreaInsets` = false }. 첫 화면 결정은 `RootView`에서 `OnboardingPrefs.completed || tokenStore.hasToken`으로 `ChatView`/`OnboardingView` 선택, 전환은 페이드. 상태바 스타일은 런치 동안 `.lightContent`.
+- SwiftUI 메모: Info.plist `UILaunchScreen` { `UIColorName` = `BrandNavy`(#181B35, 다크 모드도 같은 값), `UIImageName` = `LaunchLogo`(투명 배경 PNG 144pt, 1x/2x/3x = 144/288/432px, `design/robot-b3.svg`에서 배경 사각형을 빼고 렌더링, 화면 정가운데), `UIImageRespectsSafeAreaInsets` = false }. 런치 이미지는 축소되지 않으므로 배율 없는 1024px 그림(1x=1024pt)을 넣으면 화면이 로고로 가득 찬다 — `.github/scripts/check-ios-launch-screen.py`가 CI에서 막는다. `SplashView`도 같은 `LaunchLogo` 144pt를 안전 영역 무시하고 가운데 둬서 넘어갈 때 로봇이 움직이지 않는다. 첫 화면 결정은 `RootView`에서 `OnboardingPrefs.completed || tokenStore.hasToken`으로 `ChatView`/`OnboardingView` 선택, 전환은 페이드. 상태바 스타일은 런치 동안 `.lightContent`.
 
 ---
 
