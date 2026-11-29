@@ -238,16 +238,20 @@ final class YoungminUITests: XCTestCase {
             XCTAssertFalse(keyboard.exists, "Keyboard must not come back after the sheet closes")
         }
 
-        // 3) 아이폰: 서랍을 열면 내려간다. 서랍의 "새 대화"로 닫는다(빈 대화면 그대로 닫힌다).
+        // 3) 아이폰: 서랍을 열면 내려간다. 서랍 오른쪽 어두운 영역을 눌러 닫는다
+        //    (서랍이 화면 폭의 85%라 오른쪽 끝은 늘 덮개다. 상단바의 "새 대화"는 서랍에 가려 누를 수 없다).
         if UIDevice.current.userInterfaceIdiom == .phone {
             input.tap()
             XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
             app.buttons["chat-menu"].tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), "Opening the drawer must hide the keyboard")
-            let newChat = app.buttons["새 대화"].firstMatch
-            if newChat.waitForExistence(timeout: 3) { newChat.tap() }
+            let scrim = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "대화 목록 닫기")).firstMatch
+            XCTAssertTrue(scrim.waitForExistence(timeout: 3), "Drawer scrim must appear")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            XCTAssertTrue(scrim.waitForNonExistence(timeout: 5), "Tapping the scrim must close the drawer")
             XCTAssertTrue(app.buttons["chat-menu"].waitForExistence(timeout: 5))
-            XCTAssertFalse(keyboard.exists)
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertFalse(keyboard.exists, "Keyboard must not come back after the drawer closes")
         }
     }
 
