@@ -1,4 +1,5 @@
 import ChatKit
+import GameController
 import SwiftUI
 
 /// 상단바(Kotlin `ChatTopBar`): 높이 56, 시작 4 / 끝 8. [메뉴] 영민이 ……… [새 대화] [테마] [설정].
@@ -231,7 +232,8 @@ struct ChatInputBar: View {
     let onPickFiles: () -> Void
     /// "사진 찍기"(카메라가 없는 기기면 nil → 메뉴에서 숨김).
     var onTakePhoto: (() -> Void)? = nil
-    @FocusState private var focused: Bool
+    /// 입력 칸 포커스. 채팅 화면(`ChatView`)이 들고 있어 바깥 탭·서랍·시트에서 키보드를 내린다.
+    var focused: FocusState<Bool>.Binding
 
     var body: some View {
         let attachDisabled = controller.pending.count + controller.importing >= AttachmentLogic.MAX_PENDING
@@ -260,7 +262,7 @@ struct ChatInputBar: View {
                 .tint(YMColor.brandPrimary)
                 .lineLimit(1...5)
                 .textInputAutocapitalization(.sentences)
-                .focused($focused)
+                .focused(focused)
                 .accessibilityIdentifier("chat-input")
                 .padding(.leading, 4)
                 .padding(.trailing, 8)
@@ -279,7 +281,12 @@ struct ChatInputBar: View {
     @ViewBuilder
     private var sendButton: some View {
         let mode = controller.sendMode
-        Button { controller.submit() } label: {
+        Button {
+            let sending = mode == .send
+            controller.submit()
+            // 보냈으면(입력이 비면) 키보드를 내린다. 하드웨어 키보드(iPad)는 이어서 칠 수 있게 포커스를 둔다.
+            if sending, controller.input.isEmpty, GCKeyboard.coalesced == nil { focused.wrappedValue = false }
+        } label: {
             ZStack {
                 Circle().fill(mode == .send ? YMColor.brandPrimary : mode == .stop ? YMColor.surfaceInverse : YMColor.disableSurface)
                 Image(systemName: mode == .stop ? "stop.fill" : "paperplane")

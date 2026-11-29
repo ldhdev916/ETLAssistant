@@ -7,6 +7,8 @@ import SwiftUI
 struct ChatDrawerContainer<Content: View, Drawer: View>: View {
     @Binding var isOpen: Bool
     var overlayEnabled = true
+    /// 왼쪽 가장자리에서 끌어 열기 시작할 때(서랍이 다 열리기 전에 키보드를 내린다).
+    var onDragOpen: () -> Void = {}
     @ViewBuilder var content: Content
     @ViewBuilder var drawer: Drawer
     @State private var closeDrag: CGFloat = 0
@@ -35,6 +37,7 @@ struct ChatDrawerContainer<Content: View, Drawer: View>: View {
                                     guard v.startLocation.x <= Self.edgeWidth,
                                           abs(v.translation.width) > abs(v.translation.height) else { return }
                                     edgeActive = true
+                                    onDragOpen()
                                 }
                                 edgeDrag = max(0, min(width, v.translation.width))
                             }

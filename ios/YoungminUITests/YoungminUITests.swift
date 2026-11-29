@@ -47,6 +47,7 @@ final class YoungminUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["chat-menu"].waitForExistence(timeout: 15))
         capture("02-chat")
+        checkChatKeyboardDismissal(app)
         let darkMode = app.buttons["다크 모드로 전환"]
         if darkMode.exists { darkMode.tap() }
         XCTAssertTrue(app.buttons["라이트 모드로 전환"].waitForExistence(timeout: 5))
@@ -205,6 +206,51 @@ final class YoungminUITests: XCTestCase {
     }
 
     /// 서랍 항목을 연다. iPad regular 폭에서는 옆 목록에 이미 보이고, 아이폰은 메뉴로 서랍을 먼저 연다.
+    /// 입력 중 키보드: 메시지 영역을 누르거나, 시트·서랍을 열면 내려가고, 시트를 닫아도 다시 올라오지 않는다.
+    /// 하드웨어 키보드가 붙은 시뮬레이터처럼 화면 키보드가 뜨지 않으면 건너뛴다.
+    @MainActor
+    private func checkChatKeyboardDismissal(_ app: XCUIApplication) {
+        let input = app.descendants(matching: .any).matching(identifier: "chat-input").firstMatch
+        let keyboard = app.keyboards.firstMatch
+        guard input.waitForExistence(timeout: 5) else { return }
+        input.tap()
+        guard keyboard.waitForExistence(timeout: 3) else { return }
+
+        // 1) 메시지 영역(빈 대화의 안내 문구)을 누르면 내려간다.
+        let empty = app.staticTexts["무엇을 도와드릴까요?"]
+        if empty.exists && empty.isHittable {
+            empty.tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), "Tapping the message area must hide the keyboard")
+            input.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        }
+
+        // 2) 모델 시트를 열면 내려가고, 닫은 뒤에도 다시 올라오지 않는다.
+        let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "AI 모델")).firstMatch
+        if chip.exists && chip.isHittable {
+            chip.tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), "Opening a sheet must hide the keyboard")
+            let done = app.buttons["완료"].firstMatch
+            XCTAssertTrue(done.waitForExistence(timeout: 5))
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(keyboard.exists, "Keyboard must not come back after the sheet closes")
+        }
+
+        // 3) 아이폰: 서랍을 열면 내려간다. 서랍의 "새 대화"로 닫는다(빈 대화면 그대로 닫힌다).
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            input.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+            app.buttons["chat-menu"].tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), "Opening the drawer must hide the keyboard")
+            let newChat = app.buttons["새 대화"].firstMatch
+            if newChat.waitForExistence(timeout: 3) { newChat.tap() }
+            XCTAssertTrue(app.buttons["chat-menu"].waitForExistence(timeout: 5))
+            XCTAssertFalse(keyboard.exists)
+        }
+    }
+
     @MainActor
     private func openDrawerEntry(_ app: XCUIApplication, _ title: String) {
         let entry = app.buttons[title].firstMatch

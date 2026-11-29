@@ -39,6 +39,8 @@ struct ChatView: View {
     @State private var cleanupSaved = false
     /// regular 폭에서 옆 대화 목록을 보이는가(창마다 기억).
     @SceneStorage("chat.sidebarVisible") private var sidebarVisible = true
+    /// 입력 칸 포커스(키보드). 서랍·시트·다른 화면이 채팅을 가리거나 메시지 영역을 누르면 내린다.
+    @FocusState private var inputFocused: Bool
 
     /// 옆에 붙는 대화 목록을 쓰는 폭인가(regular). 아이폰은 항상 아니다.
     private var wide: Bool { sizeClass == .regular }
@@ -70,7 +72,7 @@ struct ChatView: View {
 
     private var navigationStack: some View {
         NavigationStack(path: $path) {
-            ChatDrawerContainer(isOpen: $drawerOpen, overlayEnabled: !wide) {
+            ChatDrawerContainer(isOpen: $drawerOpen, overlayEnabled: !wide, onDragOpen: { inputFocused = false }) {
                 content
             } drawer: {
                 ChatDrawer(controller: controller, isOpen: $drawerOpen) { route in
@@ -114,6 +116,9 @@ struct ChatView: View {
                 .presentationCornerRadius(24)
         }
         .onChange(of: pendingNotices.count) { _, n in controller.pendingNoticeCount = n }
+        // 채팅을 가리는 것이 뜨면 키보드를 먼저 내린다. 포커스를 남겨 두면 키보드가 서랍·시트 위에 남거나
+        // 시트를 닫을 때 SwiftUI가 포커스를 되살려 키보드가 다시 올라온다.
+        .onChange(of: chatCovered) { _, covered in if covered { inputFocused = false } }
         .onReceive(NotificationCenter.default.publisher(for: .pendingNoticesChanged)) { _ in
             // 대화 중에 갑자기 뜨지 않게 목록·칩만 바꾼다(자동 표시는 다음에 채팅을 열 때).
             if path.isEmpty, !showPendingNotices { loadPendingNotices(otherPrompt: true) }
@@ -183,6 +188,12 @@ struct ChatView: View {
         }
     }
 
+    /// 서랍(compact)·시트·사진/파일/카메라 창·미리보기·다른 화면이 채팅 위에 떠 있는가.
+    private var chatCovered: Bool {
+        drawerOpen || showModelPicker || showPendingNotices || showCleanupPrompt || showPhotoPicker
+            || showFileImporter || showCamera || previewURL != nil || !path.isEmpty
+    }
+
     private var approvalBinding: Binding<Bool> {
         // 닫힘은 두 버튼으로만 일어난다(iOS 알림창은 바깥 탭으로 닫히지 않는다). 버튼 동작이 결정을 알린다.
         Binding(get: { controller.approval != nil }, set: { _ in })
@@ -214,11 +225,16 @@ struct ChatView: View {
                 ChatBanner(spec: BannerSpec(TurnLogic.APPROVAL_ELSEWHERE, .openChat), onTap: { controller.openConversation(other) }, onDismiss: {})
                     .ymReadableWidth(YMLayout.chatWidth)
             }
-            if controller.items.isEmpty {
-                ChatEmptyState { q in controller.send(q) }
-            } else {
-                ChatMessageList(controller: controller, onOpen: open, onLink: { openURL($0) })
+            Group {
+                if controller.items.isEmpty {
+                    ChatEmptyState { q in controller.send(q) }
+                } else {
+                    ChatMessageList(controller: controller, onOpen: open, onLink: { openURL($0) })
+                }
             }
+            // 메시지 영역(빈 곳 포함)을 누르면 키보드를 내린다. 함께 인식되는 탭이라 버튼·첨부·링크·글 선택은 그대로 동작한다.
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { inputFocused = false })
             if let bar = controller.finishBar {
                 ChatFinishBar(text: bar.text, onOpen: {
                     controller.finishBar = nil
@@ -242,7 +258,8 @@ struct ChatView: View {
                 controller: controller,
                 onPickPhotos: { showPhotoPicker = true },
                 onPickFiles: { showFileImporter = true },
-                onTakePhoto: ChatCameraPicker.isAvailable ? { showCamera = true } : nil
+                onTakePhoto: ChatCameraPicker.isAvailable ? { showCamera = true } : nil,
+                focused: $inputFocused
             )
             .ymReadableWidth(YMLayout.chatWidth)
         }

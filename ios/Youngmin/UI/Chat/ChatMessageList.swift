@@ -9,6 +9,8 @@ struct ChatMessageList: View {
     let onOpen: (Attachment) -> Void
     let onLink: (URL) -> Void
     @State private var atBottom = true
+    /// 사용자가 목록을 끌고 있는가. 그동안은 스트리밍으로 맨 아래 따라가기를 멈춘다(끌어서 키보드 내리기와 다투지 않게).
+    @State private var dragging = false
 
     var body: some View {
         GeometryReader { geo in
@@ -34,17 +36,33 @@ struct ChatMessageList: View {
                 }
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.interactively)
+                .modifier(ScrollDragTracker(dragging: $dragging))
                 .onChange(of: controller.scrollToBottomToken) { _, _ in
                     proxy.scrollTo(Self.bottomId, anchor: .bottom)
                 }
                 .onChange(of: controller.items) { _, _ in
-                    if atBottom { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                    if atBottom && !dragging { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 }
             }
         }
     }
 
     private static let bottomId = "chat-bottom"
+}
+
+/// 목록을 손으로 끌거나 그 관성으로 움직이는 중인지 알린다(iOS 18+). iOS 17에서는 늘 false라 예전처럼 따라간다.
+private struct ScrollDragTracker: ViewModifier {
+    @Binding var dragging: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollPhaseChange { _, phase in
+                dragging = phase == .interacting || phase == .decelerating
+            }
+        } else {
+            content
+        }
+    }
 }
 
 /// 메시지 한 줄(Kotlin `MessageRow`).
