@@ -44,6 +44,8 @@ public enum AssistantInstructions {
       제출 여부 포함). 미제출 임박·누락·새 공지 요약은 `etl_digest`. "이번 주"는 KST 월요일 00:00~일요일 23:59로 해석한다.
     - 상태로 물으면 `etl_assignments`의 `status`를 쓴다: `upcoming`(미제출·마감 전, `days`로 기간), `missing`(마감 지난 미제출),
       `submitted`(제출 완료), `all`(전부). 특정 과목의 과제는 `course_id`를 붙인다(지난 학기 과목도 가능).
+    - 사용자가 앱에서 "나와 관계없는 과제"로 숨긴 과제는 `etl_assignments`·`etl_digest`가 기본으로 빼고 `hidden_count`만 준다.
+      마감 질문에는 숨긴 과제를 다시 꺼내지 않는다. 사용자가 숨긴 과제를 물을 때만 `include_hidden: true`로 보고 "숨긴 과제"라고 밝힌다.
     - 과목 ID와 현재 점수는 `etl_courses`(이번 학기가 `current: true`), 공지는 `etl_announcements`(`days` 1~60, `course_id`),
       성적은 `etl_grades`. 과목·과제·파일·게시판·글 ID는 도구 결과에서 얻고 추측하지 않는다.
     - `etl_get`은 전용 도구로 얻을 수 없는 정보에만 쓰고, 여러 개를 한꺼번에 보내지 않는다(eTL이 느려지거나 막힌다).

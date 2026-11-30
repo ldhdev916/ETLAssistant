@@ -23,6 +23,9 @@ struct MyScheduleView: View {
     @State private var showCourseAlerts = false
     @State private var handledIntent = false
     @State private var calendarAdd: CalendarAddDraft?
+    /// 방금 숨긴 eTL 과제(되돌리기 막대)와 "숨긴 과제" 목록.
+    @State private var justHidden: AssignmentItem?
+    @State private var showHidden = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -126,6 +129,35 @@ struct MyScheduleView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.submitCheck)
+        .overlay(alignment: .bottom) {
+            if let a = justHidden {
+                HStack {
+                    Text("숨겼어요").font(YMFont.body2Medium).foregroundStyle(YMColor.background)
+                    Spacer()
+                    Button {
+                        model.unhide(a.courseId, a.assignmentId)
+                        justHidden = nil
+                    } label: {
+                        Text("되돌리기").font(YMFont.body2Bold).foregroundStyle(YMColor.background).frame(minHeight: 40)
+                    }
+                    .accessibilityLabel("'\(a.name)' 숨기기 되돌리기")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 12).fill(YMColor.label))
+                .padding(16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: a.assignmentId) {
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    if justHidden?.assignmentId == a.assignmentId { justHidden = nil }
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: justHidden?.assignmentId)
+        .sheet(isPresented: $showHidden) {
+            HiddenAssignmentsSheet(items: model.hiddenAssignments, onUnhide: { h in model.unhide(h.courseId, h.assignmentId) },
+                                   onClose: { showHidden = false })
+        }
         .sheet(item: $calendarAdd) { d in
             CalendarAddSheet(draft: d.draft) { calendarAdd = nil }.ignoresSafeArea()
         }
@@ -156,7 +188,13 @@ struct MyScheduleView: View {
                 }
                 section(upcoming: true, schedule)
                 section(upcoming: false, schedule)
-                Spacer().frame(height: 24)
+                // 사용자가 숨긴 eTL 과제(지금 받아 둔 과제 중). 누르면 목록에서 다시 보이게 할 수 있다.
+                let hiddenCount = model.hiddenAssignments.count
+                if hiddenCount > 0 {
+                    YMTextButton("숨긴 과제 \(hiddenCount)개", fullWidth: true) { showHidden = true }
+                        .padding(.top, 8)
+                }
+                Spacer().frame(height: justHidden == nil ? 24 : 72)
             }
             .ymReadableWidth(YMLayout.formWidth - 32)
             .padding(.horizontal, 16)
@@ -202,8 +240,18 @@ struct MyScheduleView: View {
             onToggleDone: { if let m = r.mine { model.toggleDone(m) } },
             onDelete: { deleting = r.mine },
             onCheck: r.assignment.flatMap { a in a.submitted ? { model.checkSubmission(a) } : nil },
-            onAddToCalendar: (r.kind == .CALENDAR || StudyDataProfile.isDemo) ? nil : { addToCalendar(r) }
+            onAddToCalendar: (r.kind == .CALENDAR || StudyDataProfile.isDemo) ? nil : { addToCalendar(r) },
+            onHide: hideAction(r)
         )
+    }
+
+    /// eTL 과제 줄의 "나와 관계없는 과제로 숨기기". 내 마감·캘린더 줄은 nil.
+    private func hideAction(_ r: Agenda.Row) -> (() -> Void)? {
+        guard let a = r.assignment, a.courseId > 0 else { return nil }
+        return {
+            model.hide(a)
+            justHidden = a
+        }
     }
 
     // MARK: 동작
@@ -369,6 +417,8 @@ private struct AgendaRowView: View {
     let onDelete: () -> Void
     let onCheck: (() -> Void)?
     var onAddToCalendar: (() -> Void)? = nil
+    /// eTL 과제 줄이면 "나와 관계없는 과제로 숨기기"(2026-11-30). ⋯ 메뉴·길게 누르기·접근성 동작으로 연다.
+    var onHide: (() -> Void)? = nil
 
     private var clickable: Bool { r.mine != nil || r.url != nil || r.calendar != nil }
     private var clickLabel: String { r.mine != nil ? "고치기" : r.calendar != nil ? "캘린더에서 열기" : "eTL에서 열기" }
@@ -409,6 +459,18 @@ private struct AgendaRowView: View {
             if r.mine != nil {
                 SchedIconButton(systemName: "trash", label: "'\(r.title)' 지우기", size: 18, action: onDelete)
             }
+            if let onHide {
+                Menu {
+                    Button { onHide() } label: { Label("나와 관계없는 과제로 숨기기", systemImage: "eye.slash") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 18))
+                        .foregroundStyle(YMColor.labelSecondary)
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("'\(r.title)' 더보기")
+            }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 8)
@@ -416,7 +478,13 @@ private struct AgendaRowView: View {
         .background(RoundedRectangle(cornerRadius: 16).fill(YMColor.surfaceSecondary))
         .contentShape(RoundedRectangle(cornerRadius: 16))
         .onTapGesture { if clickable { onClick() } }
+        .contextMenu {
+            if let onHide {
+                Button { onHide() } label: { Label("나와 관계없는 과제로 숨기기", systemImage: "eye.slash") }
+            }
+        }
         .accessibilityAction(named: clickLabel) { if clickable { onClick() } }
+        .accessibilityAction(named: "나와 관계없는 과제로 숨기기") { onHide?() }
     }
 
     @ViewBuilder
@@ -454,5 +522,53 @@ private extension Color {
         let a = (argb >> 24) & 0xFF
         self.init(.sRGB, red: Double((argb >> 16) & 0xFF) / 255, green: Double((argb >> 8) & 0xFF) / 255,
                   blue: Double(argb & 0xFF) / 255, opacity: a == 0 ? 1 : Double(a) / 255)
+    }
+}
+
+/// "숨긴 과제" 목록(2026-11-30): 사용자가 숨긴 eTL 과제를 다시 보이게 한다. eTL에는 아무것도 보내지 않는다.
+private struct HiddenAssignmentsSheet: View {
+    let items: [HiddenAssignment]
+    let onUnhide: (HiddenAssignment) -> Void
+    let onClose: () -> Void
+    @State private var shown: [HiddenAssignment] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("숨긴 과제").font(YMFont.headline2Bold).foregroundStyle(YMColor.label)
+                Spacer()
+                YMTextButton("닫기", action: onClose)
+            }
+            Text("이 과제들은 내 일정·마감 알림·브리핑·위젯·캘린더에서 빠져요. 성적 알림은 그대로 와요. eTL에는 아무것도 바뀌지 않아요.")
+                .font(YMFont.caption1Regular)
+                .foregroundStyle(YMColor.labelSecondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if shown.isEmpty {
+                        Text("숨긴 과제가 없어요").font(YMFont.body2Regular).foregroundStyle(YMColor.labelSecondary)
+                    }
+                    ForEach(shown, id: \.key) { h in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(h.name.isEmpty ? "(제목 없음)" : h.name).font(YMFont.body2Medium).foregroundStyle(YMColor.label).lineLimit(2)
+                                Text([TimetableLogic.shortName(h.courseName),
+                                      h.due.map { "마감 " + SchedFormat.myDeadlineLabel(Date(epochMilli: $0)) } ?? "마감일 없음"]
+                                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(YMFont.caption1Regular).foregroundStyle(YMColor.labelSecondary)
+                            }
+                            Spacer()
+                            YMTextButton("다시 보이기") {
+                                onUnhide(h)
+                                shown.removeAll { $0.key == h.key }
+                            }
+                            .accessibilityLabel("'\(h.name)' 다시 보이기")
+                        }
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .presentationDetents([.medium, .large])
+        .onAppear { shown = items }
     }
 }

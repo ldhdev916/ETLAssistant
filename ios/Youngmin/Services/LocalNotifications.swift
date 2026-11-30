@@ -127,7 +127,7 @@ final class LocalNotifications: NSObject, UNUserNotificationCenterDelegate {
             if categories[id] != nil { return id }
         }
         let acts = actions.prefix(3).map { a in
-            UNNotificationAction(identifier: NoticeOpen.identifier(a), title: a.label, options: [.foreground])
+            UNNotificationAction(identifier: NoticeOpen.identifier(a), title: a.label, options: a.foreground ? [.foreground] : [])
         }
         categories[id] = hideOnLockScreen
             ? UNNotificationCategory(identifier: id, actions: Array(acts), intentIdentifiers: [],

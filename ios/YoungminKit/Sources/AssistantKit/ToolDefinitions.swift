@@ -102,9 +102,10 @@ public enum ToolSpecs {
 
     /// 1단계 도구.
     static let core: [ToolSpec] = [
-        tool("etl_digest", "마감 임박(미제출) 과제, 누락 과제, 최근 공지를 한 번에 요약한다. 시간은 KST.",
+        tool("etl_digest", "마감 임박(미제출) 과제, 누락 과제, 최근 공지를 한 번에 요약한다. 시간은 KST. 사용자가 앱에서 숨긴 과제는 빼고 hidden_count로 개수만 준다.",
              schema([("days", "integer", "마감 임박으로 볼 기간(일). 기본 7"),
-                     ("ann_days", "integer", "최근 공지로 볼 기간(일). 기본 1")])),
+                     ("ann_days", "integer", "최근 공지로 볼 기간(일). 기본 1"),
+                     ("include_hidden", "boolean", "사용자가 숨긴 과제도 hidden=true로 함께 볼지. 기본 false")])),
         tool("etl_courses", "수강 과목 목록과 과목 ID, 현재 점수. 이번 학기 과목이 먼저 오고 current=true로 표시된다. 지난 학기 과목도 current=false로 함께 온다(과목 ID를 지정하면 지난 학기도 조회할 수 있다).", schema([])),
         tool("etl_assignments", "이번 학기 모든 강의의 과제 중 기간 안에 마감인 것을 마감순으로 한 번에 돌려준다(제출 여부, 누락, 점수, 남은 시간 포함). \"이번 주 마감\", \"다음 주 과제\", \"N일 안에 마감\" 같은 질문에 먼저 쓴다. 이번 주는 KST 월요일 00:00~일요일 23:59.",
              ["type": "object", "properties": [
@@ -113,6 +114,7 @@ public enum ToolSpecs {
                 "include_submitted": p("boolean", "이미 제출한 과제도 포함할지. 기본 true"),
                 "status": strEnum(["upcoming", "missing", "submitted", "all"], "주면 기간 대신 상태로 고른다: upcoming(미제출·마감 전, days일 이내), missing(마감 지난 미제출), submitted(제출 완료), all(전부). 특정 과목의 전체 과제는 status=all과 course_id"),
                 "course_id": p("integer", "이 과목만(지난 학기 과목도 가능)"),
+                "include_hidden": p("boolean", "사용자가 앱에서 숨긴 과제(나와 관계없는 과제)도 hidden=true로 함께 볼지. 기본 false면 빼고 hidden_count만 준다"),
              ], "required": []]),
         tool("etl_announcements", "공지(Canvas 공지). 최근 days일, 최신순. 과목을 지정하면 그 과목만. 교수가 마감·보강·휴강을 공지 본문에만 적는 경우가 있다. 과목 메뉴의 '게시판' 글은 etl_boards로 따로 본다.",
              schema([("days", "integer", "최근 며칠(1~60). 기본 7"), ("course_id", "integer", "이 과목만(선택)")])),

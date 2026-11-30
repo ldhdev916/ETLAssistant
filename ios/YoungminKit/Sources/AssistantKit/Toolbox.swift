@@ -30,6 +30,8 @@ public final class Toolbox: @unchecked Sendable {
     let meals: MealMenuService
     /// 학식 알림 설정(고른 식당을 결과에 favorite로 표시).
     let mealSettings: @Sendable () -> MealSettings
+    /// 사용자가 앱에서 숨긴 eTL 과제(2026-11-30). etl_assignments·etl_digest가 기본으로 빼고 hidden_count만 준다.
+    let hiddenAssignments: @Sendable () -> HiddenAssignments
 
     static let MAX_GET_CHARS = 200_000
     static let DETAIL_LIMIT = 40
@@ -51,7 +53,8 @@ public final class Toolbox: @unchecked Sendable {
                 studyEnabled: @escaping @Sendable () -> Bool = { StudySettings().enabled },
                 study: StudyClient = StudyClient(),
                 meals: MealMenuService = MealMenuService(),
-                mealSettings: @escaping @Sendable () -> MealSettings = { MealSettingsStore().load() }) {
+                mealSettings: @escaping @Sendable () -> MealSettings = { MealSettingsStore().load() },
+                hiddenAssignments: @escaping @Sendable () -> HiddenAssignments = { CourseFilterStore().hidden() }) {
         self.tokens = tokens
         self.makeClient = makeClient
         self.approvals = approvals
@@ -66,6 +69,7 @@ public final class Toolbox: @unchecked Sendable {
         self.study = study
         self.meals = meals
         self.mealSettings = mealSettings
+        self.hiddenAssignments = hiddenAssignments
     }
 
     // MARK: 앱 계약
@@ -135,12 +139,19 @@ public final class Toolbox: @unchecked Sendable {
 
     private func call(_ name: String, _ args: JSONObject) async throws -> Any {
         switch name {
-        case "etl_digest": return try await digest(client(), min(max(args.optInt("days", 7), 1), 60), min(max(args.optInt("ann_days", 1), 1), 30))
+        case "etl_digest":
+            let out = try await digest(client(), min(max(args.optInt("days", 7), 1), 60), min(max(args.optInt("ann_days", 1), 1), 30))
+            return hiddenAssignments().applyToResult(out, ["upcoming", "missing"], includeHidden: args.optBoolean("include_hidden", false))
         case "etl_courses": return Queries.coursesResult(try await client().getAll(CourseAssignments.COURSES_PATH))
         case "etl_assignments":
-            if args.has("status") { return try await statusAssignments(client(), args) }
-            return try await assignments(client(), AssignmentQuery.Range.parse(args.optString("range", "this_week")), args.optInt("days", 7),
-                                         args.optBoolean("include_submitted", true), try optId(args, "course_id"))
+            let out: JSONObject
+            if args.has("status") {
+                out = try await statusAssignments(client(), args)
+            } else {
+                out = try await assignments(client(), AssignmentQuery.Range.parse(args.optString("range", "this_week")), args.optInt("days", 7),
+                                            args.optBoolean("include_submitted", true), try optId(args, "course_id"))
+            }
+            return hiddenAssignments().applyToResult(out, ["assignments"], includeHidden: args.optBoolean("include_hidden", false))
         case "etl_announcements": return try await announcements(client(), args.optInt("days", Queries.DEFAULT_ANNOUNCEMENT_DAYS), try optId(args, "course_id"))
         case "etl_grades": return try await grades(client(), try optId(args, "course_id"))
         case "etl_files": return try await files(client(), try id(args, "course_id"))

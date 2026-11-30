@@ -158,13 +158,16 @@ public enum NotifyRunner {
             let snapshot = MyDeadlines.merge(fetched.snapshot, mine, now)
             // 시험·과제 공지는 채팅 화면의 "등록 안 한 공지" 시트용으로 남겨 둔다.
             if etlOk { env.stores.pending.record(fetched.snapshot.announcements, now) }
+            // 숨긴 과제 목록의 이름·마감 기록을 새로 받은 과제로 맞춘다(숨김 여부는 바꾸지 않는다).
+            if etlOk { env.stores.courses.refreshHidden(fetched.snapshot.assignments) }
             let quiet = Quiet.isQuiet(ZoneClock.minuteOfDay(now, env.zone), settings)
 
             // 새 과제·마감 변경·성적과 제출 직후 점검. 방해 금지 중에는 비교하지 않아 끝난 뒤 알린다.
             var changes: [Notice] = []
             if (settings.changeAlerts || settings.submitAlerts) && etlOk && !quiet {
                 let (newState, notices) = AssignmentWatch.diff(watchStore.load(), snapshot, now, { courses.muted($0) },
-                                                               changes: settings.changeAlerts, submits: settings.submitAlerts, submitOk: settings.submitOkAlerts)
+                                                               changes: settings.changeAlerts, submits: settings.submitAlerts, submitOk: settings.submitOkAlerts,
+                                                               hiddenItem: { courses.hiddenItem($0) })
                 watchStore.save(newState)
                 let fired = stateStore.load().fired
                 changes = notices.filter { n in !n.firedKeys.contains { fired[$0] != nil } }

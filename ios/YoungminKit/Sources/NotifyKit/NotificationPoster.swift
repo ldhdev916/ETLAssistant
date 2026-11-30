@@ -63,21 +63,41 @@ public enum NotificationPoster {
         case prefill(label: String, text: String)
         /// eTL(LearningX 또는 웹)로 연다.
         case openEtl(url: String)
+        /// 나와 관계없는 eTL 과제 숨기기(2026-11-30): 앱을 앞으로 띄우지 않고 기기 안에서만 숨긴다.
+        case hide(courseId: Int64, assignmentId: Int64)
 
         public var label: String {
             switch self {
             case .draft(let l, _), .prefill(let l, _): return l
             case .openEtl: return NotificationPoster.ETL_ACTION
+            case .hide: return NotificationPoster.HIDE_ACTION
             }
         }
+
+        /// 누르면 앱을 앞으로 띄우는가(숨기기만 뒤에서 처리한다).
+        public var foreground: Bool { if case .hide = self { return false } else { return true } }
     }
 
-    /// 버튼 순서: 내 일정에 등록 / 채팅 채우기 버튼 / eTL에서 열기(최대 3개).
+    public static let HIDE_ACTION = "숨기기"
+
+    /// eTL 과제 하나에 대한 알림(마감 임박 `deadline:`, 새 과제 `new:`, 마감 변경 `due:`)이면 그 과목·과제 ID.
+    /// 여러 과제를 묶은 알림·내 마감(과목 ID −1)은 nil.
+    public static func hideTarget(_ n: Notice) -> (courseId: Int64, assignmentId: Int64)? {
+        let parts = n.tag.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 3 else { return nil }
+        let ok = (n.channel == .DEADLINE && parts[0] == "deadline" && parts.count == 3) ||
+            (n.channel == .CHANGE && (parts[0] == "new" && parts.count == 3 || parts[0] == "due" && parts.count == 4))
+        guard ok, let cid = Int64(parts[1]), let aid = Int64(parts[2]), cid > 0, aid > 0 else { return nil }
+        return (cid, aid)
+    }
+
+    /// 버튼 순서: 내 일정에 등록 / 채팅 채우기 버튼 / eTL에서 열기 / 숨기기(최대 3개).
     public static func actions(_ n: Notice) -> [Action] {
         var out: [Action] = []
         if let draft = n.draft { out.append(.draft(label: ScheduleDraft.fromJson(draft)?.actionLabel ?? ScheduleDrafts.ACTION, json: draft)) }
         if let p = n.prefill, let a = n.prefillAction { out.append(.prefill(label: a, text: p)) }
         if let u = NoticeText.safeUrl(n.url) { out.append(.openEtl(url: u)) }
+        if let t = hideTarget(n) { out.append(.hide(courseId: t.courseId, assignmentId: t.assignmentId)) }
         return out
     }
 

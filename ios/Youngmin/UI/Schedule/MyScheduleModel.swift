@@ -99,6 +99,24 @@ final class MyScheduleModel {
         courseFilter = SchedStores.courses.load()
     }
 
+    // MARK: 나와 관계없는 eTL 과제 숨기기(2026-11-30, 기기 안에서만)
+
+    /// "숨긴 과제" 목록: 지금 받아 둔 과제 중 숨긴 것(마감순).
+    var hiddenAssignments: [HiddenAssignment] {
+        courseFilter.hiddenItems.listed(Set((cached?.assignments ?? []).map { HiddenAssignments.key($0.courseId, $0.assignmentId) }))
+    }
+
+    func hide(_ a: AssignmentItem) {
+        guard a.courseId > 0 else { return }
+        SchedStores.courses.hideAssignment(HiddenAssignment(a, hiddenAt: SchedFormat.nowMs()))
+        reload()
+    }
+
+    func unhide(_ courseId: Int64, _ assignmentId: Int64) {
+        SchedStores.courses.unhideAssignment(courseId, assignmentId)
+        reload()
+    }
+
     /// 화면의 행(반복 마감이면 회차)에 해당하는 저장된 원래 항목.
     func seriesOf(_ d: MyDeadline) -> MyDeadline? { store.load().first { $0.id == d.id } }
 

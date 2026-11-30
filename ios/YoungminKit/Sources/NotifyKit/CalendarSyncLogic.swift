@@ -272,7 +272,7 @@ public enum CalendarSyncLogic {
         let from = now.addingTimeInterval(-KEEP_PAST)
         var out: [CalItem] = []
         if settings.includeEtl, let assignments {
-            for a in assignments where a.courseId > 0 && !courses.hidden(a.courseId) {
+            for a in assignments where a.courseId > 0 && !courses.hides(a) {
                 guard let due = a.due, !(due < from) else { continue }
                 if !settings.includeDone && a.submitted { continue }
                 if let item = etlItem(a) { out.append(item) }
@@ -680,7 +680,7 @@ public enum CalendarSyncLogic {
         }
         if settings.includeEtl {
             let list = assignments.filter { a in
-                guard a.courseId > 0, !courses.hidden(a.courseId), let due = a.due, !(due < from) else { return false }
+                guard a.courseId > 0, !courses.hides(a), let due = a.due, !(due < from) else { return false }
                 return settings.includeDone || !a.submitted
             }
             for a in stableSorted(list, by: { $0.due! < $1.due! }) {

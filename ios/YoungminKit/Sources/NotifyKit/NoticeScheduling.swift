@@ -38,17 +38,21 @@ public enum NoticeOpen: Hashable, Sendable {
     case etl(String)
     /// 내 일정(항목 ID가 있으면 그 항목 창).
     case agenda(Int64?)
+    /// 그 eTL 과제를 기기 안에서만 숨긴다(앱을 띄우지 않음).
+    case hide(courseId: Int64, assignmentId: Int64)
 
     /// 버튼 식별자(`UNNotificationAction.identifier`).
     public static let ACTION_DRAFT = "ym.draft"
     public static let ACTION_PREFILL = "ym.prefill"
     public static let ACTION_ETL = "ym.etl"
+    public static let ACTION_HIDE = "ym.hide"
 
     public static func identifier(_ a: NotificationPoster.Action) -> String {
         switch a {
         case .draft: return ACTION_DRAFT
         case .prefill: return ACTION_PREFILL
         case .openEtl: return ACTION_ETL
+        case .hide: return ACTION_HIDE
         }
     }
 
@@ -69,6 +73,8 @@ public enum NoticeOpen: Hashable, Sendable {
             for a in acts { if case .prefill(_, let text) = a { return .chat(prefill: text) } }
         case ACTION_ETL:
             for a in acts { if case .openEtl(let url) = a { return .etl(url) } }
+        case ACTION_HIDE:
+            for a in acts { if case .hide(let cid, let aid) = a { return .hide(courseId: cid, assignmentId: aid) } }
         default:
             break
         }

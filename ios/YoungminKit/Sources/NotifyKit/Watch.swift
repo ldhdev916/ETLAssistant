@@ -96,8 +96,10 @@ public enum AssignmentWatch {
     /// 내 마감(강의 ID −1)은 보지 않는다. 이번에 못 본 과제는 기록을 남긴다.
     /// 과제가 하나도 오지 않고 오류만 있으면 상태를 바꾸지 않는다.
     /// [muted]인 과목은 알리지 않지만 기록은 갱신한다.
+    /// [hiddenItem]: 사용자가 하나만 숨긴 과제(2026-11-30). 새 과제·마감 변경은 알리지 않고 기록만 갱신하며 성적·제출 점검은 그대로 알린다.
     public static func diff(_ prev: WatchState, _ snapshot: Snapshot, _ now: Date, _ muted: (Int64) -> Bool = { _ in false },
-                            changes: Bool = true, submits: Bool = false, submitOk: Bool = false) -> (WatchState, [Notice]) {
+                            changes: Bool = true, submits: Bool = false, submitOk: Bool = false,
+                            hiddenItem: (AssignmentItem) -> Bool = { _ in false }) -> (WatchState, [Notice]) {
         let items = snapshot.assignments.filter { $0.courseId != MyDeadlines.COURSE_ID }
         if items.isEmpty && !snapshot.errors.isEmpty { return (prev, []) }
         let first = !prev.initialized
@@ -141,7 +143,7 @@ public enum AssignmentWatch {
         for (k, r) in prev.records where records[k] == nil { records[k] = r }
         let state = WatchState(true, records, submitInitialized: true)
         if !changes { events.removeAll() }
-        events.removeAll { muted($0.item.courseId) }
+        events.removeAll { muted($0.item.courseId) || (hiddenItem($0.item) && ($0.kind == "새 과제" || $0.kind == "마감 변경")) }
         let submitNotices = stableSorted(submitEvents) { lessNullsFirst($0.submittedAt, $1.submittedAt) }
             .map { ($0.check?.problems.isEmpty ?? true) ? submitOkNotice($0) : submitNotice($0) }
         if events.isEmpty { return (state, submitNotices) }

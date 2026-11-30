@@ -377,6 +377,12 @@ enum NotificationSync {
             app.openFromNotification(prefill: prefill, route: nil)
         case .agenda(let id):
             app.openFromNotification(prefill: nil, route: id.map { .myScheduleItem($0) } ?? .mySchedule)
+        case .hide(let cid, let aid):
+            // 나와 관계없는 eTL 과제 숨기기(2026-11-30): 기기 안에서만. 받아 둔 과제로 이름·마감을 채운다(목록 표시용).
+            let item = SchedStores.snapshot.load()?.assignments.first { $0.courseId == cid && $0.assignmentId == aid }
+            SchedStores.courses.hideAssignment(item.map { HiddenAssignment($0, hiddenAt: Date().epochMilli) }
+                ?? HiddenAssignment(cid, aid, "", "", nil, Date().epochMilli))
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notice.tag])
         case .etl(let urlString):
             guard let url = URL(string: urlString) else { return }
             UIApplication.shared.open(LearningXLink.fromWebUrl(urlString).flatMap(URL.init(string:)) ?? url) { ok in

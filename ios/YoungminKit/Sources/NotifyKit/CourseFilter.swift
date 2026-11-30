@@ -37,12 +37,24 @@ public struct CourseFilter: Hashable, Sendable {
     public var names: [Int64: String]
     /// 시간표·오늘 수업에서도 숨긴 과목 ID. [CourseMode.HIDE]인 과목에서만 뜻이 있다.
     public var hideTimetable: Set<Int64>
+    /// 사용자가 하나씩 숨긴 eTL 과제(2026-11-30, [HiddenAssignments]). 과목 모드와 별개로 목록·마감 알림·캘린더에서 빠진다.
+    public var hiddenItems: HiddenAssignments
 
-    public init(_ modes: [Int64: CourseMode] = [:], _ names: [Int64: String] = [:], _ hideTimetable: Set<Int64> = []) {
+    public init(_ modes: [Int64: CourseMode] = [:], _ names: [Int64: String] = [:], _ hideTimetable: Set<Int64> = [],
+                hiddenItems: HiddenAssignments = HiddenAssignments()) {
         self.modes = modes
         self.names = names
         self.hideTimetable = hideTimetable
+        self.hiddenItems = hiddenItems
     }
+
+    /// 사용자가 이 과제를 하나만 숨겼는가(과목 숨기기와 별개). 내 마감(과목 ID −1)은 대상이 아니다.
+    public func hiddenItem(_ a: AssignmentItem) -> Bool { hiddenItems.has(a.courseId, a.assignmentId) }
+    /// 목록·캘린더에서 뺄 과제: 숨긴 과목이거나 하나만 숨긴 과제.
+    public func hides(_ a: AssignmentItem) -> Bool { hidden(a.courseId) || hiddenItem(a) }
+    /// 마감 알림에서 뺄 과제: 끈·숨긴 과목이거나 하나만 숨긴 과제.
+    public func silences(_ a: AssignmentItem) -> Bool { muted(a.courseId) || hiddenItem(a) }
+    private var noFilter: Bool { isEmpty && hiddenItems.isEmpty }
 
     public func mode(_ courseId: Int64?) -> CourseMode {
         guard let id = courseId, id > 0 else { return .SHOW }
@@ -76,7 +88,7 @@ public struct CourseFilter: Hashable, Sendable {
             n[course.id] = course.name
             h.remove(course.id)
         }
-        return CourseFilter(m, n, h)
+        return CourseFilter(m, n, h, hiddenItems: hiddenItems)
     }
 
     /// 숨긴 과목의 "시간표·오늘 수업에서도 숨기기" 켜고 끄기. 숨긴 과목이 아니면 그대로.
@@ -91,9 +103,9 @@ public struct CourseFilter: Hashable, Sendable {
 
     /// 알림 대상만(끈 과목·숨긴 과목 제외).
     public func alertable(_ s: Snapshot) -> Snapshot {
-        if isEmpty { return s }
+        if noFilter { return s }
         var c = s
-        c.assignments = s.assignments.filter { !muted($0.courseId) }
+        c.assignments = s.assignments.filter { !silences($0) }
         c.announcements = s.announcements.filter { !muted($0.courseId) }
         return c
     }
@@ -101,7 +113,7 @@ public struct CourseFilter: Hashable, Sendable {
     /// 끈 과목·숨긴 과목 것만(중복 방지 키를 조용히 기록하는 데 쓴다).
     public func mutedPart(_ s: Snapshot) -> Snapshot {
         var c = s
-        c.assignments = s.assignments.filter { muted($0.courseId) }
+        c.assignments = s.assignments.filter { silences($0) }
         c.announcements = s.announcements.filter { muted($0.courseId) }
         c.errors = []
         return c
@@ -109,7 +121,12 @@ public struct CourseFilter: Hashable, Sendable {
 
     /// 목록·브리핑용(숨긴 과목 제외). 숨긴 과목의 조회 오류(`강의명: …`)도 뺀다.
     public func visible(_ s: Snapshot) -> Snapshot {
-        if hiddenCount == 0 { return s }
+        if hiddenCount == 0 {
+            if hiddenItems.isEmpty { return s }
+            var c = s
+            c.assignments = visibleAssignments(s.assignments)
+            return c
+        }
         let hiddenNames = Set(modes.filter { $0.value == .HIDE }.keys.compactMap { names[$0] } + s.assignments.filter { hidden($0.courseId) }.map(\.courseName))
         var c = s
         c.assignments = visibleAssignments(s.assignments)
@@ -119,7 +136,7 @@ public struct CourseFilter: Hashable, Sendable {
     }
 
     public func visibleAssignments(_ items: [AssignmentItem]) -> [AssignmentItem] {
-        hiddenCount == 0 ? items : items.filter { !hidden($0.courseId) }
+        hiddenCount == 0 && hiddenItems.isEmpty ? items : items.filter { !hides($0) }
     }
 
     // ---- 수업 -------------------------------------------------------------------
@@ -188,7 +205,7 @@ public struct CourseFilter: Hashable, Sendable {
 public enum CourseMute {
     public static func plan(_ snapshot: Snapshot, _ state: NotifyState, _ now: Date, _ settings: NotifySettings, _ filter: CourseFilter,
                             _ zone: TimeZone = .current) -> Plan {
-        if filter.isEmpty { return NotificationPlanner.plan(snapshot, state, now, settings, zone) }
+        if filter.isEmpty && filter.hiddenItems.isEmpty { return NotificationPlanner.plan(snapshot, state, now, settings, zone) }
         var main = NotificationPlanner.plan(filter.alertable(snapshot), state, now, settings, zone)
         let muted = NotificationPlanner.plan(filter.mutedPart(snapshot), state, now, settings, zone)
         main.silentKeys = distinct(main.silentKeys + muted.silentKeys + muted.notices.flatMap(\.firedKeys))
@@ -315,7 +332,43 @@ public final class CourseFilterStore: @unchecked Sendable {
     }
 
     public func loadAll() -> CourseFilterLogic.Stored { lock.withLock { CourseFilterLogic.fromJson(prefs.string("state")) } }
-    public func load() -> CourseFilter { loadAll().filter }
+    /// 과목 모드 + 하나씩 숨긴 과제. 화면·알림·위젯·캘린더가 모두 이것으로 거른다.
+    public func load() -> CourseFilter {
+        lock.withLock {
+            var f = loadAll().filter
+            f.hiddenItems = hidden()
+            return f
+        }
+    }
+
+    // ---- 하나씩 숨긴 eTL 과제(2026-11-30, Kotlin `HiddenAssignmentStore`) -------------------
+
+    public func hidden() -> HiddenAssignments { lock.withLock { HiddenAssignments.fromJson(prefs.string(Self.HIDDEN_KEY)) } }
+
+    public func hideAssignment(_ item: HiddenAssignment) {
+        if item.courseId <= 0 { return }
+        lock.withLock { prefs.set(hidden().with(item).toJson(), for: Self.HIDDEN_KEY) }
+        EtlEvents.dataChanged()
+        onChanged?()
+    }
+
+    public func unhideAssignment(_ courseId: Int64, _ assignmentId: Int64) {
+        lock.withLock { prefs.set(hidden().without(courseId, assignmentId).toJson(), for: Self.HIDDEN_KEY) }
+        EtlEvents.dataChanged()
+        onChanged?()
+    }
+
+    /// 받아 둔 과제로 숨긴 과제의 이름·마감 기록을 맞춘다(바뀐 게 없으면 쓰지 않는다).
+    public func refreshHidden(_ items: [AssignmentItem]) {
+        lock.withLock {
+            let before = hidden()
+            if before.isEmpty { return }
+            let after = before.refresh(items.filter { $0.courseId > 0 })
+            if after != before { prefs.set(after.toJson(), for: Self.HIDDEN_KEY) }
+        }
+    }
+
+    public static let HIDDEN_KEY = "hidden_assignments"
 
     public func setMode(_ course: CourseRef, _ mode: CourseMode) {
         lock.withLock {
