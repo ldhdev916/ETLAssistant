@@ -16,18 +16,18 @@ import ETLKit
     let settings = NotifySettings(quietEnabled: false)
 
     @Test func onlyChosenEtlAssignmentsAreHidden() {
-        let h = hidden(item(1, 10, h(5)))
-        #expect(h.has(1, 10))
-        #expect(!h.has(1, 11))
-        #expect(!h.has(2, 10))
-        #expect(h.with(HiddenAssignment(MyDeadlines.COURSE_ID, 5, "내 마감", "내 마감", nil, 1)) == h)
-        #expect(!h.without(1, 10).has(1, 10))
+        let hs = hidden(item(1, 10, h(5)))
+        #expect(hs.has(1, 10))
+        #expect(!hs.has(1, 11))
+        #expect(!hs.has(2, 10))
+        #expect(hs.with(HiddenAssignment(MyDeadlines.COURSE_ID, 5, "내 마감", "내 마감", nil, 1)) == hs)
+        #expect(!hs.without(1, 10).has(1, 10))
     }
 
     @Test func jsonRoundTripAndRefreshKeepsHiddenAt() {
-        let h = hidden(item(1, 10, h(5)), item(2, 20, nil))
-        let back = HiddenAssignments.fromJson(h.toJson())
-        #expect(back == h)
+        let hs = hidden(item(1, 10, h(5)), item(2, 20, nil))
+        let back = HiddenAssignments.fromJson(hs.toJson())
+        #expect(back == hs)
         var renamed = item(1, 10, h(9))
         renamed.name = "새 이름"
         let r = back.refresh([renamed])
@@ -39,8 +39,8 @@ import ETLKit
     }
 
     @Test func listedShowsOnlyCurrentAssignmentsByDue() {
-        let h = hidden(item(1, 10, h(50)), item(1, 11, h(5)), item(9, 99, h(1)))
-        #expect(h.listed(["1:10", "1:11"]).map(\.assignmentId) == [11, 10])
+        let hs = hidden(item(1, 10, h(50)), item(1, 11, h(5)), item(9, 99, h(1)))
+        #expect(hs.listed(["1:10", "1:11"]).map(\.assignmentId) == [11, 10])
     }
 
     @Test func listsAndDeadlineAlertsSkipHiddenButKeepKeys() {
@@ -90,19 +90,19 @@ import ETLKit
     }
 
     @Test func toolResultsDropOrMarkHiddenRows() {
-        let h = hidden(item(1, 10, nil))
+        let hs = hidden(item(1, 10, nil))
         func row(_ cid: Int64, _ aid: Int64, _ submitted: Bool = false) -> JSONObject {
             JSONObject().put("course_id", cid).put("assignment_id", aid).put("submitted", submitted)
         }
         func result() -> JSONObject {
             JSONObject().put("count", 3).put("submitted_count", 2).put("assignments", JSONArray([row(1, 10, true), row(1, 11, true), row(2, 10)]))
         }
-        let out = h.applyToResult(result(), ["assignments"], includeHidden: false)
+        let out = hs.applyToResult(result(), ["assignments"], includeHidden: false)
         #expect(out.optJSONArray("assignments")?.length() == 2)
         #expect(out.optInt("hidden_count") == 1)
         #expect(out.optInt("count") == 2)
         #expect(out.optInt("submitted_count") == 1)
-        let all = h.applyToResult(result(), ["assignments"], includeHidden: true)
+        let all = hs.applyToResult(result(), ["assignments"], includeHidden: true)
         #expect(all.optJSONArray("assignments")?.length() == 3)
         #expect(all.optJSONArray("assignments")?.optJSONObject(0)?.optBoolean("hidden") == true)
         #expect(!HiddenAssignments().applyToResult(result(), ["assignments"], includeHidden: false).has("hidden_count"))
