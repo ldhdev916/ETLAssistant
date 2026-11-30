@@ -20,7 +20,7 @@ Play Console 메뉴 이름은 화면 언어와 시기에 따라 조금 다를 �
 **Play 앱 서명(Play App Signing).** 새 앱은 AAB와 Play 앱 서명을 써야 해요. 처음 AAB를 올릴 때 "Google에서 생성한 앱 서명 키 사용"(기본값)을 고르면, 이 AAB에 서명한 키(`~/.android/youngmin-release.jks`)가 **업로드 키**가 되고 사용자 폰에 깔리는 APK는 Google이 보관하는 앱 서명 키로 서명돼요. 업로드 키를 잃어버려도 Play Console에서 재설정을 요청할 수 있지만, GitHub APK(direct)는 같은 키를 **앱 서명 키**로 쓰므로 키 백업 규칙(CLAUDE.md)은 그대로예요.
 GitHub APK는 같은 키로 서명하지만 applicationId가 `kr.snu.etlassistant.phase0`라서 Play 앱과는 **서로 다른 앱**이에요. 서로 업데이트되지 않고 데이터도 공유하지 않아요.
 
-**Play에서 받은 앱이 비서를 실행하는지 먼저 확인하기.** Codex는 `nativeLibraryDir`에 풀린 `libcodex.so`를 직접 실행해요. AAB 안의 `.so`는 압축돼 있고(`useLegacyPackaging = true`) 매니페스트에 `extractNativeLibs="true"`가 있어 Play가 만든 APK도 설치 때 풀어야 정상이지만, Play가 만든 APK로는 아직 시험하지 않았어요. 비공개 테스트 전에 **내부 테스트(Internal testing)** 트랙에 같은 AAB를 올려 Play에서 설치하고 비서가 답하는지 확인하는 것을 권해요(내부 테스트는 14일 조건에 들어가지 않아요). bundletool로 로컬에서 Play식 APK를 만들어 확인해도 돼요.
+**Play에서 받은 앱이 비서를 실행하는지 먼저 확인하기.** Codex는 `nativeLibraryDir`에 풀린 `libcodex.so`를 직접 실행해요. AAB 안의 `.so`는 압축돼 있고(`useLegacyPackaging = true`) 매니페스트에 `extractNativeLibs="true"`가 있어 Play가 만든 APK도 설치 때 풀어야 정상이에요. bundletool 1.18.1로 이 AAB에서 arm64·API 36 기기용 split을 만들어 보니 `base-arm64_v8a.apk`에 `libcodex.so`·`libcodex-modehost.so`가 압축(Defl)된 채 들어 있고 `base-master.apk` 매니페스트가 `extractNativeLibs=true`였어요(2026-12-01). 다만 Play에서 받은 설치본으로 실제 실행해 보지는 않았어요. 비공개 테스트 전에 **내부 테스트(Internal testing)** 트랙에 같은 AAB를 올려 Play에서 설치하고 비서가 답하는지 확인하는 것을 권해요(내부 테스트는 14일 조건에 들어가지 않아요). bundletool로 로컬에서 Play식 APK를 만들어 확인해도 돼요.
 번들 크기는 약 170MB예요. 실제 다운로드 크기는 Play Console의 앱 번들 탐색기(App bundle explorer)에서 확인해요(200MB를 넘으면 모바일 데이터 설치 때 경고가 떠요).
 
 ## 1. 스토어 등록정보 (Main store listing)
@@ -495,7 +495,7 @@ Google Play 첫 테스트 버전이에요.
 
 ## 확인하지 못한 것
 
-- Play가 AAB로 만든 APK에서 `.so`가 풀려 Codex가 실행되는지(0항, 내부 테스트로 확인).
+- Play가 AAB로 만든 APK에서 Codex가 실제로 실행되는지(0항. bundletool로 만든 split의 `.so` 포함·`extractNativeLibs=true`는 확인했고, Play 설치본 실행은 내부 테스트로 확인).
 - IARC 설문에 지금 AI 관련 질문이 있는지와 정확한 카테고리 이름(3항).
 - Data safety 양식의 계정 만들기·데이터 삭제 질문의 정확한 문구와 선택지(2항).
 - Codex가 `x-codex-installation-id`·`chatgpt-account-id`를 우리 설정(ephemeral, 사용 통계 끔)에서도 실제로 보내는지. 바이너리에 헤더 이름이 있는 것만 확인했어요(2항).
