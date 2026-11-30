@@ -157,8 +157,9 @@ extension Toolbox {
         let store = myDeadlines
         let kind = try kindArg(args, .DEADLINE)
         let exam = kind == .EXAM
-        let title = (str(args, "title") ?? "").kt.nilIfEmpty ?? (exam ? "시험" : "")
-        let memo = (str(args, "memo") ?? "").kt
+        // 모델이 준 글은 확인 창·채팅 줄에 그대로 보이므로 한 줄 칸은 줄바꿈·방향 제어 문자를 없앤다(가짜 줄을 끼워 넣지 못하게).
+        let title = NoticeText.clean(str(args, "title")).kt.nilIfEmpty ?? (exam ? "시험" : "")
+        let memo = CalendarLogic.cleanMultiline(str(args, "memo") ?? "")
         if let err = MyDeadlines.validate(title, memo, store.load().count) { throw EtlException(err) }
         guard let due = MyDeadlines.parseDue(str(args, exam && args.has("start") ? "start" : "due")) else {
             throw EtlException(exam ? "시험은 start(\"YYYY-MM-DD HH:MM\", KST)가 필요합니다" : "due는 \"YYYY-MM-DD HH:MM\"(KST) 형식이어야 합니다")
@@ -168,8 +169,8 @@ extension Toolbox {
         let reminders = try reminderArgs(args, due) ?? (exam ? MyDeadlines.defaultExamReminders(due, now) : [])
         let d = MyDeadline(now.epochMilli, title, due, memo, reminders: reminders, repeat: exam ? nil : try repeatArgs(args, nil),
                            kind: kind, end: exam ? try endArg(args, due, nil) : nil,
-                           location: exam ? (str(args, "location") ?? "").kt : "",
-                           course: exam ? (str(args, "course") ?? "").kt : "",
+                           location: exam ? NoticeText.clean(str(args, "location")) : "",
+                           course: exam ? NoticeText.clean(str(args, "course")) : "",
                            supplies: exam ? MyDeadlines.normalizeSupplies(str(args, "supplies")) : "",
                            sourceAnnouncementId: try optId(args, "source_announcement_id"))
         if let err = MyDeadlines.validateRepeat(d) { throw EtlException(err) }
@@ -178,7 +179,7 @@ extension Toolbox {
             if let err = MyDeadlines.validate(d.title, d.memo, store.load().count) { throw EtlException(err) }
             store.upsert(d)
         }
-        EtlEvents.notice((exam ? "📝 시험 추가: " : "📌 내 마감에 추가: ") + MyDeadlines.line(d) +
+        EtlEvents.notice((exam ? "📝 시험 추가: " : "📌 내 마감에 추가: ") + NoticeText.clean(MyDeadlines.line(d)) +
             (reminders.isEmpty ? "" : " · 🔔 \(MyDeadlines.reminderLabel(d))") + " · 서랍 → 내 일정에서 고치거나 지울 수 있어요")
         return deadlineJson(d)
     }
@@ -189,8 +190,8 @@ extension Toolbox {
         guard let old = store.load().first(where: { $0.id == idv }) else {
             throw EtlException("내 마감에서 id \(idv) 를 찾을 수 없습니다. my_deadlines로 확인하세요.")
         }
-        let title = str(args, "title")?.kt ?? old.title
-        let memo = str(args, "memo")?.kt ?? old.memo
+        let title = str(args, "title").map { NoticeText.clean($0) } ?? old.title
+        let memo = str(args, "memo").map { CalendarLogic.cleanMultiline($0) } ?? old.memo
         if let err = MyDeadlines.validate(title, memo, 0) { throw EtlException(err) }
         let kind = try kindArg(args, old.kind)
         let exam = kind == .EXAM
@@ -223,8 +224,8 @@ extension Toolbox {
         new.kind = kind
         // 시작을 옮기고 끝을 주지 않으면 시험 시간 길이를 그대로 둔다.
         new.end = !exam ? nil : try endArg(args, due, old.end?.addingTimeInterval(shift))
-        new.location = !exam ? "" : (str(args, "location")?.kt ?? old.location)
-        new.course = !exam ? "" : (str(args, "course")?.kt ?? old.course)
+        new.location = !exam ? "" : (str(args, "location").map { NoticeText.clean($0) } ?? old.location)
+        new.course = !exam ? "" : (str(args, "course").map { NoticeText.clean($0) } ?? old.course)
         new.supplies = !exam ? "" : (str(args, "supplies").map { MyDeadlines.normalizeSupplies($0) } ?? old.supplies)
         if let err = MyDeadlines.validateRepeat(new) { throw EtlException(err) }
         if let err = MyDeadlines.validateExam(new) { throw EtlException(err) }
@@ -255,7 +256,7 @@ extension Toolbox {
             if saved.id != old.id { store.delete(old.id) }
             store.upsert(saved)
         }
-        EtlEvents.notice((exam ? "📝 시험 \(what): " : "📌 내 마감 \(what): ") + MyDeadlines.line(saved) +
+        EtlEvents.notice((exam ? "📝 시험 \(what): " : "📌 내 마감 \(what): ") + NoticeText.clean(MyDeadlines.line(saved)) +
             (saved.reminders.isEmpty ? "" : " · 🔔 \(MyDeadlines.reminderLabel(saved))"))
         return deadlineJson(saved)
     }
@@ -273,14 +274,14 @@ extension Toolbox {
                 if store.load().first(where: { $0.id == old.id }) != old { throw EtlException("확인하는 동안 일정이 바뀌었어요. 다시 조회해 주세요.") }
                 store.upsert(MyDeadlines.skip(old, date, now))
             }
-            EtlEvents.notice("🗑 내 마감에서 한 회차 지움: \(old.title) · \(Agenda.dateLabel(date))")
+            EtlEvents.notice("🗑 내 마감에서 한 회차 지움: \(NoticeText.clean(old.title)) · \(Agenda.dateLabel(date))")
             return JSONObject().put("ok", true).put("deleted", old.title).put("occurrence", date.description)
         }
         try await approve("\(old.kind.label) 삭제", deadlinePreview(old) + (old.repeat != nil ? "\n\n반복 일정 전체를 삭제해요." : ""), destructive: true) {
             if store.load().first(where: { $0.id == old.id }) != old { throw EtlException("확인하는 동안 일정이 바뀌었어요. 다시 조회해 주세요.") }
             store.delete(idv)
         }
-        EtlEvents.notice("🗑 내 마감에서 지움: \(MyDeadlines.line(old))")
+        EtlEvents.notice("🗑 내 마감에서 지움: \(NoticeText.clean(MyDeadlines.line(old)))")
         return JSONObject().put("ok", true).put("deleted", old.title)
     }
 
@@ -288,7 +289,7 @@ extension Toolbox {
         let kind = str(args, "kind")?.kt ?? ""
         if kind != "보강" && kind != "휴강" { throw EtlException("kind는 \"보강\" 또는 \"휴강\"이어야 합니다") }
         guard let date = str(args, "date").flatMap({ DayDate.parse($0.kt) }) else { throw EtlException("date는 YYYY-MM-DD 형식이어야 합니다") }
-        let courseText = (str(args, "course") ?? "").kt.take16(60)
+        let courseText = NoticeText.clean(str(args, "course")).take16(60)
         let start = TimetableLogic.normTime(str(args, "start"))
         let end = TimetableLogic.normTime(str(args, "end"))
         if let err = TimetableLogic.validateChange(kind, courseText, start, end) { throw EtlException(err) }
@@ -297,12 +298,12 @@ extension Toolbox {
         let ch = TimetableLogic.Change(
             clock().epochMilli, date, kind, course.map { TimetableLogic.shortName($0.name) } ?? courseText,
             courseId: course?.courseId, start: start, end: kind == "보강" ? end : nil,
-            room: str(args, "room")?.kt.take16(40).nilIfEmpty, note: str(args, "note")?.kt.take16(100).nilIfEmpty,
+            room: NoticeText.clean(str(args, "room")).take16(40).nilIfEmpty, note: NoticeText.clean(str(args, "note")).take16(100).nilIfEmpty,
             sourceAnnouncementId: try optId(args, "source_announcement_id"))
         let changes = timetableChanges
         try await approve("시간표에 \(kind) 추가", changePreview(ch)) { changes.add(ch) }
         let wd = TimetableLogic.weekdayOf(date)
-        EtlEvents.notice("🗓 시간표에 \(kind) 추가: \(date.monthValue)/\(date.dayOfMonth)(\(wd)) \(ch.course)" +
+        EtlEvents.notice("🗓 시간표에 \(kind) 추가: \(date.monthValue)/\(date.dayOfMonth)(\(wd)) \(NoticeText.clean(ch.course))" +
             (ch.start.map { " \($0)" + (ch.end.map { e in "~\(e)" } ?? "") } ?? "") + " · 서랍 → 시간표에서 지울 수 있어요")
         return JSONObject().put("ok", true).put("id", ch.id).put("course", ch.course).put("matched_course", course != nil)
     }
@@ -317,29 +318,30 @@ extension Toolbox {
             if store.load().first(where: { $0.id == old.id }) != old { throw EtlException("확인하는 동안 시간표가 바뀌었어요. 다시 조회해 주세요.") }
             store.delete(idv)
         }
-        EtlEvents.notice("🗑 시간표에서 \(old.kind) 지움: \(old.date.monthValue)/\(old.date.dayOfMonth) \(old.course)")
+        EtlEvents.notice("🗑 시간표에서 \(old.kind) 지움: \(old.date.monthValue)/\(old.date.dayOfMonth) \(NoticeText.clean(old.course))")
         return JSONObject().put("ok", true)
     }
 
     /// 승인 창 본문(바뀔 내용). 시각은 KST `yyyy-MM-dd HH:mm`.
+    /// 칸마다 한 줄로 보인다([NoticeText.clean]): 모델이 준 제목·메모에 줄바꿈·방향 제어 문자를 넣어 "마감:" 같은 가짜 줄을 만들지 못하게.
     func deadlinePreview(_ d: MyDeadline) -> String {
         func fmt(_ t: Date) -> String {
             let p = EtlLogic.kstParts(t)
             return "\(p.day) " + String(format: "%02d:%02d", p.hour, p.minute)
         }
-        var lines: [String] = [MyDeadlines.line(d)]
+        var lines: [String] = [NoticeText.clean(MyDeadlines.line(d))]
         lines.append("\(d.isExam ? "시작" : "마감"): \(fmt(d.due)) (한국 시간)")
         if let e = d.end { lines.append("끝: \(fmt(e)) (한국 시간)") }
         if let u = d.repeat?.until { lines.append("반복 끝 날짜: \(u)") }
         let export = CalendarExportStore().settings()
         if export.enabled && export.includeMine {
-            let destination = export.target == .LOCAL ? "이 기기의 영민이 캘린더" : "캘린더 ‘\(export.googleCalendarName)’(계정 서버에 동기화)"
+            let destination = export.target == .LOCAL ? "이 기기의 영민이 캘린더" : "캘린더 ‘\(NoticeText.clean(export.googleCalendarName))’(계정 서버에 동기화)"
             lines.append("자동 연동: \(destination) 에도 반영돼요.")
         }
-        if !d.course.isBlankK { lines.append("과목: \(d.course)") }
-        if !d.location.isBlankK { lines.append("장소: \(d.location)") }
-        if !d.supplies.isBlankK { lines.append("준비물: \(d.supplies)") }
-        if !d.memo.isBlankK { lines.append("메모: \(d.memo)") }
+        if !d.course.isBlankK { lines.append("과목: \(NoticeText.clean(d.course))") }
+        if !d.location.isBlankK { lines.append("장소: \(NoticeText.clean(d.location))") }
+        if !d.supplies.isBlankK { lines.append("준비물: \(NoticeText.clean(d.supplies))") }
+        if !d.memo.isBlankK { lines.append("메모: \(NoticeText.clean(d.memo))") }
         let label = MyDeadlines.reminderLabel(d)
         lines.append("알림: " + (label.isEmpty ? "직접 지정한 알림 없음" : label))
         lines.append("완료: " + (d.done ? "완료함" : "미완료"))
@@ -349,10 +351,10 @@ extension Toolbox {
     }
 
     func changePreview(_ ch: TimetableLogic.Change) -> String {
-        var lines = ["\(ch.course) · \(ch.kind) · \(ch.date)"]
+        var lines = ["\(NoticeText.clean(ch.course)) · \(ch.kind) · \(ch.date)"]
         lines.append("시간: \(ch.start ?? "그날 전체")\(ch.end.map { "~\($0)" } ?? "") (한국 시간)")
-        if let r = ch.room { lines.append("장소: \(r)") }
-        if let n = ch.note { lines.append("메모: \(n)") }
+        if let r = ch.room { lines.append("장소: \(NoticeText.clean(r))") }
+        if let n = ch.note { lines.append("메모: \(NoticeText.clean(n))") }
         return lines.joined(separator: "\n").kt
     }
 

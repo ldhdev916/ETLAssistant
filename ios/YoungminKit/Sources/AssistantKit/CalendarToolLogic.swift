@@ -305,13 +305,17 @@ public enum CalendarToolLogic {
     }
 
     public static func describe(_ title: String, _ allDay: Bool, _ dtStart: Int64, _ dtEnd: Int64, _ location: String) -> String {
-        "\(NoticeText.cut(NoticeText.clean(title), 60)) · \(whenLabel(allDay, dtStart, dtEnd))" + (location.isBlankK ? "" : " · \(NoticeText.cut(location, 40))")
+        "\(NoticeText.cut(NoticeText.clean(title), 60)) · \(whenLabel(allDay, dtStart, dtEnd))" + (location.isBlankK ? "" : " · \(NoticeText.cut(NoticeText.clean(location), 40))")
     }
 
     public static func describe(_ b: Backup) -> String { describe(b.title, b.allDay, b.dtStart, b.dtEnd, b.location) }
 
     /// 승인 창 본문: 짧은 알림에서 빠지는 연도·계정·내용까지 쓰기 전부를 보인다.
+    /// 칸마다 한 줄([NoticeText.clean]): 고칠 일정(공유 캘린더의 남이 쓴 글)이나 모델이 준 메모에 줄바꿈을 넣어
+    /// "변경 후"·"제목:" 같은 가짜 줄을 만들지 못하게 한다. 저장하는 메모의 줄바꿈은 그대로다.
     public static func reviewDetails(_ calendarName: String, _ account: String, _ b: Backup) -> String {
+        let cal = NoticeText.clean(calendarName), acct = NoticeText.clean(account)
+        let title = NoticeText.clean(b.title), location = NoticeText.clean(b.location), memo = NoticeText.clean(b.description)
         let time: String
         if b.allDay {
             let start = CalendarLogic.utcDate(b.dtStart)
@@ -324,7 +328,7 @@ public enum CalendarToolLogic {
             }
             time = "\(fmt(b.dtStart)) ~ \(fmt(b.dtEnd)) (한국 시각)"
         }
-        return "캘린더: \(calendarName) (\(account))\n제목: \(b.title)\n시각: \(time)\n장소: \(b.location.isEmpty ? "없음" : b.location)\n메모: \(b.description.isEmpty ? "없음" : b.description)"
+        return "캘린더: \(cal) (\(acct))\n제목: \(title)\n시각: \(time)\n장소: \(location.isEmpty ? "없음" : location)\n메모: \(memo.isEmpty ? "없음" : memo)"
     }
 
     /// 채팅 알림 한 줄(바뀌기 전 → 뒤).
