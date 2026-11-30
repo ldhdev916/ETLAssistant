@@ -131,6 +131,28 @@
 - 0.2.3의 변경은 APK 직접 다운로드에 관한 것으로 버전 감지와는 별개다. 같은 버전은 업데이트로 알리지 않으며,
   이미 배포한 APK를 고칠 때는 versionName·versionCode를 모두 올려 새 태그로 배포한다.
 
+## Play 빌드 (2026-11-30)
+
+직접 배포(GitHub APK)와 나란히 Google Play용 빌드를 만든다. `app/build.gradle.kts`의 flavor 차원 `dist`: `direct`(지금까지의 앱 그대로) / `play`.
+이 문서의 나머지(GitHub Release, 업데이트 알림, `youngmin-v<버전>.apk`)는 모두 `direct` 이야기다.
+
+```
+./gradlew testDirectDebugUnitTest bundlePlayRelease
+# 결과: app/build/outputs/bundle/playRelease/app-play-release.aab (직접 배포와 같은 키로 서명 → Play에서는 업로드 키)
+```
+
+- applicationId: play `io.github.manig235.youngmini`, direct `kr.snu.etlassistant.phase0`(그대로). `namespace`·Kotlin 패키지·액티비티/별칭 클래스 이름은 두 빌드가 같다.
+  두 앱은 서로 다른 앱으로 설치되고 데이터를 공유하지 않는다. adb 명령(`am start -n kr.snu.etlassistant.phase0/…`)은 direct 기준이고, play debug 빌드는 패키지 자리만 `io.github.manig235.youngmini`로 바꾼다.
+- 코드 분기: `phase0/Dist.kt`(`Dist.PLAY`, `Dist.SELF_UPDATE` ← `BuildConfig`). 컴파일 상수라 release(R8)에서는 꺼진 쪽 코드가 빠진다.
+- play에서 빠지는 것(Play는 스토어 밖 자체 업데이트를 금지):
+  - `update/` 전체 동작: GitHub 확인 요청(`UpdateChecker.check`·`maybeCheckOnStart`), `UpdateCheckWorker` 예약(`UpdateScheduler.apply`: 채팅 화면·`SystemEventReceiver`·설정), 업데이트 알림과 채널 `update_v2`, 앱 안 `UpdatePrompt`, 설정의 "업데이트 알림" 줄과 앱 정보의 "업데이트 확인" 링크.
+    play release dex에는 `api.github.com`·`github.com` 문자열이 없다(2026-11-30 확인).
+  - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 권한(`app/src/direct/AndroidManifest.xml`에만 있다). play의 "배터리 제한 풀기"는 시스템 허용 창 대신
+    배터리 최적화 목록(`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`, 안 되면 앱 정보)을 열고 "목록에서 영민이를 찾아 '최적화하지 않음'(삼성 '제한 없음')" 안내를 보인다. 예외 여부 확인(`isIgnoringBatteryOptimizations`)은 그대로.
+- 그 밖(무료, 광고·결제 없음, 권한, 개인정보처리방침, 버전)은 같다. versionCode·versionName은 두 빌드가 함께 쓴다.
+- debug 전용 구성요소(`app/src/debug`)는 두 flavor의 debug에만 들어가고 release에는 없다.
+- 작업 이름: flavor가 붙는다. CI(`.github/workflows/android.yml`)는 `testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug assemblePlayDebug`, `lintDirectDebug lintPlayDebug`, `minify{Direct,Play}ReleaseWithR8`를 돌린다. 예전 `testDebugUnitTest`·`lintDebug`는 없어졌고, `assembleDebug`·`assembleRelease`·`bundleRelease`·`test`는 두 flavor를 모두 만드는 묶음 작업이다. release 산출물(APK·AAB) 작업은 어느 flavor든 서명 설정 파일이 없으면 멈춘다.
+
 ## 릴리스 규칙
 
 - 태그: `v<versionName>` (예: `v0.1.8`). 버전 올림 커밋을 main에 push한 뒤 그 커밋에 태그를 단다.
@@ -150,8 +172,8 @@ PR에서는 단위 테스트·debug 빌드와 Lint가 별도 작업으로 실행
 CI에는 배포 서명 키를 넣지 않으며, release APK 서명·업로드는 아래 절차대로 로컬에서 한다.
 
 ```
-./gradlew testDebugUnitTest assembleRelease
-cp app/build/outputs/apk/release/app-release.apk ~/shared/youngmin-v0.1.8.apk
+./gradlew testDirectDebugUnitTest assembleDirectRelease
+cp app/build/outputs/apk/direct/release/app-direct-release.apk ~/shared/youngmin-v0.1.8.apk
 mkdir -p releases && (cd ~/shared && sha256sum youngmin-v0.1.8.apk) > releases/youngmin-v0.1.8.apk.sha256
 cp ~/shared/youngmin-v0.1.8.apk ~/shared/youngmin.apk
 git push origin main
