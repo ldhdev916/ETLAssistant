@@ -123,6 +123,8 @@ public enum Channel: String, CaseIterable, Hashable, Sendable, Codable {
     case SUBMIT_OK = "submit_ok"
     /// 새 강의자료. 팝업 없이 알림창에만(DEFAULT).
     case NEW_FILES = "new_files"
+    /// 학식 메뉴(끼니 시각, 2026-11-30). 알림창에 소리와 함께(DEFAULT), 시간 민감 알림은 아님.
+    case MEAL = "meal"
 
     public var id: String { rawValue }
 }

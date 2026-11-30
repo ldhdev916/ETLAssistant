@@ -65,6 +65,7 @@ public enum NotifyHistoryLogic {
         case Channel.UPDATE.id, NotificationPoster.LEGACY_UPDATE: return "업데이트"
         case Channel.SUBMIT.id, Channel.SUBMIT_OK.id: return "제출 확인"
         case Channel.NEW_FILES.id: return "강의자료"
+        case Channel.MEAL.id: return "학식"
         default: return "알림"
         }
     }

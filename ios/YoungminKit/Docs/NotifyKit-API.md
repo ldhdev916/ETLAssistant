@@ -175,6 +175,21 @@ Kotlin `widget/WidgetLogic.kt`·`chat/TimetableGridLogic`. 위젯 확장(`Youngm
 | `TodayClassesWidgetLogic`(2026-11-27, iOS만): `Phase`(`done/ongoing/upcoming`), `Row`, `Today`(`rows`, `next`, `hasRemaining`), `today(weekly, changes, now, filter)`, `capacity(height, fontScale)`, `window(rows, capacity)`, `timeRange`, `dateLabel`, `emptyMessage`, `nextMessage`, `accessibilityLine` | — | 시간표 위젯 중간 크기의 오늘 수업 목록. 휴강 제외·보강 포함, `CourseFilter.timetableDay`로 숨긴 과목 제외. 오늘 남은 수업이 없으면 일요일까지 다음 수업 날의 첫 수업. 칸이 모자라면 끝난 수업부터 빼고 "+N개 더" |
 | `WidgetSnapshot` (`make`, `encoded`/`decode`, `deadlineItems`, `week`, `todayClasses`, `nextClass`, `markingDone`), `WidgetCompletion`, `WidgetTimelineLogic.entryDates` | — | 타임라인은 15분·마감·다음 수업 전환·오늘 수업 시작/끝·KST 자정 |
 
+## 학식 메뉴 (`MealMenu.swift`, 2026-11-30)
+
+| Swift | 설명 |
+|---|---|
+| `enum MealKind` (`breakfast`·`lunch`·`dinner`, `label`, `defaultMinutes` 07:30·11:30·17:30, `defaultOn` 점심·저녁, `parse`) | 끼니(페이지의 `td` class와 같은 이름) |
+| `enum MealRestaurants` (`normalize`, `areas`, `grouped(extra:)`, `matches`) | 식당 ID = 페이지 제목에서 앞의 `*`·끝의 전화번호 괄호를 떼고 공백을 줄인 이름(안드로이드와 같은 규칙). 구역 묶음은 화면용, 새 식당은 "그 밖" |
+| `MealItem`·`MealCell`·`MealRow`·`MealDay` | 메뉴 한 줄(이름·가격·`(#)` 고기 없음), 끼니 칸(메뉴·운영시간·혼잡시간·안내, `hasMenu`), 식당(`fixedMenu`), 하루 |
+| `enum MealParser` (`parse(_:) -> [MealRow]?`) | 생협 식단 페이지 `table.menu-table` 해석. 표가 없으면 nil(모양 바뀜), 행이 없으면 [](주말·휴무). `※ 운영시간/혼잡시간`, 꺾쇠 제목·여러 줄 안내 처리 |
+| `MealCodec`, `final class MealMenuStore` (prefs `meal_menu`, `day:YYYY-MM-DD`, 7일 정리, `stale`(6시간, 실패 뒤 30분 쉼), `seenRestaurants`) | 받아 둔 메뉴 |
+| `MealSettings`, `final class MealSettingsStore` (prefs `meal_settings`: `enabled`, `restaurants`, `{끼니}On`·`{끼니}Minutes`, `prompt`, `promptSnoozeUntil`; `choose`, `snooze`(3일), `decline`, `shouldPrompt`) | 학식 알림 설정. 식당을 고르기 전엔 꺼짐 |
+| `enum MealPlanner` (`daysToFetch`(오늘부터 3일), `tag`(`meal:날짜:끼니`), `notice`, `plan(settings, days:, now:, until:)`) | 고른 식당 중 그 끼니 메뉴가 있는 곳만, 받아 둔 메뉴가 있는 날만 알림(채널 `Channel.MEAL` = `meal`, DEFAULT). 시각은 KST |
+
+앱: `Services/MealSync.swift`가 앱을 열 때·확인 작업 때 메뉴를 받고(`refreshIfNeeded`), `NotificationSync.replan`이 접두어 `meal:`로 예약한다.
+기존 사용자에게는 채팅을 열 때 `MealPromptSheet`, 새 설치자는 첫 실행 안내의 학식 단계(건너뛸 수 있음), 설정 → 학식 알림, 서랍 → 학식(메뉴 보기).
+
 ## 옮기지 않은 것(안드로이드 전용)
 
 `NotifyScheduler`(WorkManager 주기·브리핑 예약), `NotifyCheckWorker`, `BriefWorker`, `DeadlineAlarm`(정확한 알람), `SystemEventReceiver`(재부팅·시간 변경),

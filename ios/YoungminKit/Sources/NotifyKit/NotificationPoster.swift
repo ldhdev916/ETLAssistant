@@ -42,6 +42,7 @@ public enum NotificationPoster {
         case .SUBMIT: return "제출 확인"
         case .SUBMIT_OK: return "정상 제출 확인"
         case .NEW_FILES: return "새 강의자료"
+        case .MEAL: return "학식 메뉴"
         }
     }
 
@@ -49,7 +50,7 @@ public enum NotificationPoster {
     public static func importance(_ c: Channel) -> Importance {
         switch c {
         case .SUBMIT_OK: return .low
-        case .BRIEF, .NEW_FILES: return .normal
+        case .BRIEF, .NEW_FILES, .MEAL: return .normal
         default: return .high
         }
     }
