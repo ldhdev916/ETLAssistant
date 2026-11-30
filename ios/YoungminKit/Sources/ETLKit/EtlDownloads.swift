@@ -150,7 +150,9 @@ public enum EtlDownloads {
         }
         guard let url = meta.str("url") else { throw EtlException("파일 \(fid) 에 다운로드 URL이 없습니다") }
         let name = EtlLogic.safeName(meta.str("display_name") ?? meta.str("filename"), "file-\(fid)")
-        let mime = meta.str("content-type") ?? mimeType(forName: name)
+        // 파일은 정리한 이름의 확장자대로 열리므로(QuickLook) 형식도 확장자로 정한다. 서버가 준 형식은 확장자로 모를 때만 쓴다.
+        let byName = mimeType(forName: name)
+        let mime = byName != "application/octet-stream" ? byName : (meta.str("content-type") ?? byName)
 
         let fm = FileManager.default
         let dir = workspace ?? workspaceDirectory

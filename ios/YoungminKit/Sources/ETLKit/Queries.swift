@@ -288,13 +288,26 @@ public enum Queries {
 
     // ---- etl_get --------------------------------------------------------------
 
-    private static let CONVERSATION = KRegex("^/api/v1/conversations/\\d+(\\?|$)")
-    private static let AUTO_MARK = KRegex("[?&]auto_mark_as_read=")
+    /// 쪽지 하나(`/conversations/5`, `/5/`, `/5.json`, 인코딩한 `%35` …). 목록(`/conversations`)은 읽음으로 바꾸지 않는다.
+    private static let CONVERSATION = KRegex("^/api/v1/conversations/[^/]", .ignoreCase)
 
     /// 쪽지를 읽으면 eTL이 읽음으로 바꾸므로 `auto_mark_as_read=false`를 붙인다(보기만 하고 eTL을 바꾸지 않는다).
+    /// 경로는 풀어서(`%xx`, `+`) 보고, 이미 있는 `auto_mark_as_read`(값이 true든, 이름을 인코딩했든)는 모두 빼고 false 하나만 남긴다.
     public static func readOnlyPath(_ p: String) -> String {
-        if !CONVERSATION.containsMatchIn(p) || AUTO_MARK.containsMatchIn(p) { return p }
-        return p + (p.contains("?") ? "&" : "?") + "auto_mark_as_read=false"
+        let rawPath = p.substringBefore("?")
+        let decodedPath = rawPath.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? rawPath
+        if !CONVERSATION.containsMatchIn(decodedPath) { return p }
+        var params: [String] = []
+        if let q = p.firstIndex(of: "?") {
+            for part in p[p.index(after: q)...].split(separator: "&") {
+                let rawKey = String(part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+                let key = rawKey.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? rawKey
+                if key.kTrim.lowercased() == "auto_mark_as_read" { continue }
+                params.append(String(part))
+            }
+        }
+        params.append("auto_mark_as_read=false")
+        return rawPath + "?" + params.joined(separator: "&")
     }
 
     /// 응답이 [maxChars]를 넘으면 목록은 들어가는 만큼만 남기고 그 사실을 적는다. 객체면 오류.

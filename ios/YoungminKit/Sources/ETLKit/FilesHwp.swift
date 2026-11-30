@@ -91,15 +91,17 @@ public enum HwpText {
         return tidy(parts.sorted { $0.key < $1.key }.map(\.value).joined(separator: "\n\n"))
     }
 
-    private static let TAG = KRegex("<(/?)(?:[\\w.-]+:)?([\\w.-]+)\\b[^>]*?(/?)>")
+    // 태그 안은 `[^<>]`(XML 태그 안에는 `<`가 없다): `<a<a<a…`처럼 닫히지 않는 입력에서 제곱 시간이 되지 않게.
+    private static let TAG = KRegex("<(/?)(?:[\\w.-]+:)?([\\w.-]+)\\b[^<>]*?(/?)>")
 
     /// OWPML 구역 XML의 글. `<t>` 안의 글만 모으고(수식 스크립트·필드 매개변수 같은 다른 글은 버림),
     /// 문단 끝은 줄, 표 칸 끝은 " | ", 표 행 끝은 줄로 바꾼다.
+    /// 태그는 하나씩 처리한다(8MB 구역의 태그 수백만 개를 한꺼번에 모아 두지 않는다).
     public static func owpmlText(_ xml: String) -> String {
         var out = ""
         var inT = 0
         var last = xml.startIndex
-        for m in TAG.findAll(xml) {
+        TAG.forEachMatch(xml) { m in
             if inT > 0 && m.range.lowerBound > last { out += unescape(String(xml[last..<m.range.lowerBound])) }
             last = m.range.upperBound
             let g = m.groupValues
@@ -273,7 +275,8 @@ public enum HwpText {
 
     // MARK: 공통
 
-    private static let TRAILING_SPACE = KRegex("[ \\t]+\\n")
+    // 공백 줄의 시작에서만 찾는다(결과는 같다): 줄바꿈 없는 긴 공백에서 시작점마다 끝까지 훑지 않게.
+    private static let TRAILING_SPACE = KRegex("(?<![ \\t])[ \\t]+\\n")
     private static let MANY_NEWLINES = KRegex("\\n{3,}")
 
     static func tidy(_ s: String) -> String {

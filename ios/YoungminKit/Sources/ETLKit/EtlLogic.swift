@@ -156,10 +156,12 @@ public enum EtlLogic {
         return String(Character(u))
     }
 
-    private static let SCRIPT = KRegex("<(script|style)\\b.*?</\\1\\s*>", [.dotMatchesAll, .ignoreCase])
-    private static let BREAK = KRegex("<\\s*(br|/p|/div|/li|/h\\d|/tr)\\b[^>]*>", .ignoreCase)
-    private static let LI = KRegex("<li\\b[^>]*>", .ignoreCase)
-    private static let TAG = KRegex("<[^>]+>")
+    // 태그 안은 `[^<>]`로 읽는다(`[^>]`는 `<a<a<a…`처럼 닫히지 않는 입력에서 시작점마다 끝까지 훑어 제곱 시간이 된다).
+    // 잘 짜인 HTML에서는 결과가 같다. script/style 본문도 다음 여는 태그를 넘어 훑지 않는다.
+    private static let SCRIPT = KRegex("<(script|style)\\b(?:(?!<(?:script|style)\\b).)*?</\\1\\s*>", [.dotMatchesAll, .ignoreCase])
+    private static let BREAK = KRegex("<\\s*(br|/p|/div|/li|/h\\d|/tr)\\b[^<>]*>", .ignoreCase)
+    private static let LI = KRegex("<li\\b[^<>]*>", .ignoreCase)
+    private static let TAG = KRegex("<[^<>]+>")
     private static let SPACES = KRegex("[ \\t\\u00a0]+")
     private static let LINE_SPACES = KRegex(" *\\n *")
     private static let MANY_LINES = KRegex("\\n{3,}")
@@ -183,11 +185,23 @@ public enum EtlLogic {
     private static let UNSAFE_NAME = KRegex("[\\u0000-\\u001f/\\\\:*?\"<>|]")
 
     /// 경로 구분자와 제어문자를 없애고, 앞쪽 점을 지우고, 180자로 자른다.
+    /// 방향 제어(U+202E 등)·폭 없는 문자(형식 문자 Cf)는 지우고, 줄·문단 구분자와 C1 제어문자는 `_`로, 끝의 점·공백은 뗀다
+    /// (`보고서\u{202E}fdp.html`이 `보고서lmth.pdf`처럼 보이거나 `a.pdf.`의 확장자가 사라지지 않게).
     public static func safeName(_ name: String?, _ fallback: String) -> String {
         var n = (name ?? "").kTrim
         n = n.substringAfterLast("/").substringAfterLast("\\")
-        n = UNSAFE_NAME.replace(n, "_").kTrimStart(["."])
+        n = UNSAFE_NAME.replace(n, "_")
+        var kept = String.UnicodeScalarView()
+        for u in n.unicodeScalars {
+            switch u.properties.generalCategory {
+            case .format: continue
+            case .control, .lineSeparator, .paragraphSeparator: kept.append("_")
+            default: kept.append(u)
+            }
+        }
+        n = String(kept).kTrimStart(["."])
         n = n.kLength > 180 ? n.kTake(180) : n
+        while let last = n.unicodeScalars.last, last == "." || last == " " { n.unicodeScalars.removeLast() }
         return n.isEmpty ? fallback : n
     }
 
@@ -207,8 +221,9 @@ public enum EtlLogic {
     }
 
     private static let SAFE_PATH = KRegex("^/api/v1/[\\w\\-./?=&\\[\\]%:,]*$")
-    private static let TOKENS_PATH = KRegex("(^|/)tokens?(/|$)", .ignoreCase)
-    private static let LOGIN_PATH = KRegex("^/api/v1/login(/|$)", .ignoreCase)
+    // `.json` 같은 형식 꼬리(`tokens.json`, `login.json`)도 같은 경로다(Rails 형식 접미사).
+    private static let TOKENS_PATH = KRegex("(^|/)tokens?(/|\\.|$)", .ignoreCase)
+    private static let LOGIN_PATH = KRegex("^/api/v1/login(/|\\.|$)", .ignoreCase)
     private static let SESSIONLESS = KRegex("sessionless_launch", .ignoreCase)
 
     /// etl_get이 허용하는 경로인지. `..`는 막는다(상위 경로로 빠져나가는 것 방지).

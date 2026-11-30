@@ -385,7 +385,8 @@ extension Toolbox {
                                                           userDir: userDirectory, now: clock())
         let savedTo = saved.userFile.map { "\(userFolderLabel)/\($0.lastPathComponent)" }
         // 채팅 화면에 파일 카드로 보여 준다(앱 안에서만 전달하고, 모델에게 주는 결과에는 파일 URL을 넣지 않는다).
-        EtlEvents.fileSaved(EtlEvents.SavedFile(name: meta.str("display_name") ?? saved.name, mime: saved.mime, size: saved.bytes, file: saved.file,
+        // 카드 이름은 정리한 이름(방향 제어·제어문자 없음)으로 보인다. eTL 표시 이름은 신뢰할 수 없는 글이다.
+        EtlEvents.fileSaved(EtlEvents.SavedFile(name: saved.name, mime: saved.mime, size: saved.bytes, file: saved.file,
                                                 phoneUri: saved.userFile?.absoluteString, shownPath: savedTo, referenceOnly: !saveToPhone))
         let out = JSONObject()
             .put("id", saved.id)
