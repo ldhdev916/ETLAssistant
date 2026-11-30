@@ -155,7 +155,7 @@ fun ChatRoot(vm: ChatViewModel, a: ChatActions) {
         ChatScreen(vm, a)
         // 새 버전이 있으면 앞에 팝업(하루 한 번까지, update/UpdatePrompt).
         kr.snu.etlassistant.update.UpdatePrompt()
-        // 채팅을 열 때 뜨는 창은 한 실행에 하나: 업데이트 팝업 > 받은 파일 정리 선택 > 학식 알림 묻기 > 등록 안 한 공지 시트(나머지는 다음 기회로).
+        // 채팅을 열 때 뜨는 창은 한 실행에 하나: 업데이트 팝업 > 받은 파일 정리 선택 > 학식 알림 묻기(나머지는 다음 기회로).
         val context = androidx.compose.ui.platform.LocalContext.current
         val updating = androidx.compose.runtime.remember { kr.snu.etlassistant.update.updatePromptPending(context) }
         val cleaning = androidx.compose.runtime.remember { kr.snu.etlassistant.files.cleanupPromptPending(context) }
@@ -163,6 +163,7 @@ fun ChatRoot(vm: ChatViewModel, a: ChatActions) {
         if (!updating) kr.snu.etlassistant.files.CleanupPrompt()
         // 기존 사용자에게 학식 알림을 한 번 묻는다(meal/MealUi). 새로 설치한 사람은 첫 실행 안내에서 골랐다.
         if (!updating && !cleaning) kr.snu.etlassistant.meal.MealPrompt()
+        // 등록 안 한 공지 시트는 상단 칩을 눌렀을 때만 연다(자동으로 띄우지 않음, 2026-11-30).
         if (vm.pendingSheet) PendingNoticesSheet(vm)
     }
 }

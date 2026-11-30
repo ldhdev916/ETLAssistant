@@ -26,7 +26,6 @@ class NotifySettingsStore(context: Context) {
             submitOkAlerts = prefs.getBoolean("submitOkAlerts", d.submitOkAlerts),
             newFileAlerts = prefs.getBoolean("newFileAlerts", d.newFileAlerts),
             examDoneAlerts = prefs.getBoolean("examDoneAlerts", d.examDoneAlerts),
-            pendingSheet = prefs.getBoolean("pendingSheet", d.pendingSheet),
         )
     }
 
@@ -51,7 +50,6 @@ class NotifySettingsStore(context: Context) {
             .putBoolean("submitOkAlerts", s.submitOkAlerts)
             .putBoolean("newFileAlerts", s.newFileAlerts)
             .putBoolean("examDoneAlerts", s.examDoneAlerts)
-            .putBoolean("pendingSheet", s.pendingSheet)
             .apply()
     }
 

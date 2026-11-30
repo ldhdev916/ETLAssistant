@@ -263,9 +263,6 @@ private struct SettingsContent: View {
                 SettingsSwitchRow(title: "새 강의자료 알림",
                                   desc: "4시간마다 과목별 파일 목록을 보고 새 자료가 올라오면 알려줘요. 누르면 비서에게 받아 달라고 할 수 있어요",
                                   isOn: n.newFileAlerts) { v in model.updateNotify { $0.newFileAlerts = v } }
-                SettingsSwitchRow(title: "앱을 열 때 등록할 공지 보여 주기",
-                                  desc: "아직 넣지 않은 시험·과제·동영상 강의·보강·휴강 공지가 새로 오면 채팅 화면에서 한 번 보여 줘요",
-                                  isOn: n.pendingSheet) { v in model.updateNotify { $0.pendingSheet = v } }
                 SettingsSwitchRow(title: "시험 끝나면 수고했어요 알림",
                                   desc: "내 일정에 넣은 시험에 끝 시각이 있으면 끝난 뒤 한 번 알려줘요(방해 금지 시간에는 보내지 않아요)",
                                   isOn: n.examDoneAlerts) { v in model.updateNotify { $0.examDoneAlerts = v } }

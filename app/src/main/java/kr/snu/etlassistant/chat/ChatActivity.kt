@@ -257,21 +257,13 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
     }
 
     /**
-     * 등록 안 한 공지(받아 둔 것만, 네트워크 없음). 새 공지가 있을 때만 시트를 자동으로 연다.
-     * 채팅을 열 때 뜨는 창은 한 실행에 하나: 업데이트 팝업 > 받은 파일 정리 선택 > 학식 알림 묻기 > 이 시트(나머지는 다음 기회로).
+     * 등록 안 한 공지(받아 둔 것만, 네트워크 없음). 시트는 자동으로 열지 않고 상단 칩 "등록할 공지 N개"를 누를 때만 연다(2026-11-30 사용자 결정).
      */
     private fun loadPendingNotices() {
         Thread {
-            val store = kr.snu.etlassistant.notify.PendingNoticeStore(this)
-            val list = runCatching { store.targets(this) }.getOrDefault(emptyList())
-            val otherPrompt = kr.snu.etlassistant.update.updatePromptPending(this) || kr.snu.etlassistant.files.cleanupPromptPending(this) ||
-                kr.snu.etlassistant.meal.mealPromptPending(this)
-            val auto = kr.snu.etlassistant.notify.PendingNoticesLogic.shouldAutoShow(list, store.seen(),
-                kr.snu.etlassistant.notify.NotifySettingsStore(this).load().pendingSheet, otherPrompt)
-            if (auto) store.markSeen(list.map { it.id })
+            val list = runCatching { kr.snu.etlassistant.notify.PendingNoticeStore(this).targets(this) }.getOrDefault(emptyList())
             runOnUiThread {
                 vm.pendingNotices = list
-                if (auto) vm.pendingSheet = true
                 if (list.isEmpty()) vm.pendingSheet = false
             }
         }.start()

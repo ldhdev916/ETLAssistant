@@ -11,15 +11,11 @@ enum PendingNoticesLoader {
         let registered = PendingNoticeStore.registeredIds(mine: SchedStores.mine.load(), changes: SchedStores.changes.load())
         return store.targets(courses: SchedStores.courses.load(), registered: registered, now: now)
     }
-
-    /// 목록과 자동으로 띄울지. 띄우면 본 것으로 표시한다(새 공지가 생길 때까지 다시 자동으로 뜨지 않는다).
+    /// 목록과 자동으로 띄울지(이제 항상 false: 칩으로만 연다).
     /// - Parameter otherPrompt: 이번에 다른 창(iOS: 첫 알림 권한 창)이 뜨는가. 그러면 다음 기회로 미룬다.
     static func load(otherPrompt: Bool) -> (list: [PendingNotice], autoShow: Bool) {
-        let list = targets()
-        let auto = PendingNoticesLogic.shouldAutoShow(list, seen: store.seen(), enabled: SchedStores.settings.load().pendingSheet,
-                                                      updatePromptShowing: otherPrompt)
-        if auto { store.markSeen(list.map(\.id)) }
-        return (list, auto)
+        // 2026-11-30 사용자 결정: 시트는 자동으로 띄우지 않고 상단 칩 "등록할 공지 N개"를 누를 때만 연다(Android와 같음).
+        (targets(), false)
     }
 }
 

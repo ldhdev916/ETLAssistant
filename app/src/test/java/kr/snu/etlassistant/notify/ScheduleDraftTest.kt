@@ -142,12 +142,6 @@ class ScheduleDraftTest {
         assertEquals(listOf(2L), PendingNoticesLogic.targets(list, registered = setOf(1L), ignored = emptySet(), excludedCourse = { false }, now = now).map { it.id })
         assertTrue(PendingNoticesLogic.targets(list, emptySet(), setOf(1L, 2L), { false }, now).isEmpty())
         assertTrue(PendingNoticesLogic.targets(list, emptySet(), emptySet(), { it == 10L }, now).isEmpty()) // 숨긴·알림 끈 과목
-        val t = PendingNoticesLogic.targets(list, emptySet(), emptySet(), { false }, now)
-        assertTrue(PendingNoticesLogic.shouldAutoShow(t, seen = emptySet(), enabled = true, updatePromptShowing = false))
-        assertFalse(PendingNoticesLogic.shouldAutoShow(t, seen = setOf(1L, 2L), enabled = true, updatePromptShowing = false))
-        assertFalse(PendingNoticesLogic.shouldAutoShow(t, seen = emptySet(), enabled = true, updatePromptShowing = true))
-        assertFalse(PendingNoticesLogic.shouldAutoShow(t, seen = emptySet(), enabled = false, updatePromptShowing = false))
-        assertTrue(PendingNoticesLogic.shouldAutoShow(t, seen = setOf(1L), enabled = true, updatePromptShowing = false)) // 새 공지가 하나 있으면
         assertEquals(list, PendingNoticesLogic.fromJson(PendingNoticesLogic.toJson(list)))
     }
 }

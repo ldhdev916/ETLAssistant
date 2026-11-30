@@ -48,10 +48,6 @@ object PendingNoticesLogic {
             .sortedByDescending { it.postedAt }
     }
 
-    /** 자동으로 띄울까: 켜져 있고, 업데이트 팝업이 뜨는 실행이 아니고, 아직 본 적 없는 공지가 있을 때만. */
-    fun shouldAutoShow(targets: List<PendingNotice>, seen: Set<Long>, enabled: Boolean, updatePromptShowing: Boolean): Boolean =
-        enabled && !updatePromptShowing && targets.any { it.id !in seen }
-
     fun toJson(list: List<PendingNotice>): String = JSONArray().also { a ->
         list.forEach { p ->
             a.put(JSONObject().put("id", p.id).put("cid", p.courseId).put("course", p.courseName).put("title", p.title).put("at", p.postedAt)
@@ -89,16 +85,10 @@ class PendingNoticeStore(context: Context) {
     }
 
     fun ignored(): Set<Long> = PendingNoticesLogic.ids(prefs.getString("ignored", null))
-    fun seen(): Set<Long> = PendingNoticesLogic.ids(prefs.getString("seen", null))
 
     /** 무시: 다시 보이지 않는다. */
     @Synchronized fun ignore(id: Long) {
         prefs.edit().putString("ignored", JSONArray((ignored() + id).toList().takeLast(200)).toString()).apply()
-    }
-
-    /** 본 것으로 표시(새 공지가 생길 때까지 자동으로 다시 뜨지 않는다). */
-    @Synchronized fun markSeen(ids: Collection<Long>) {
-        prefs.edit().putString("seen", JSONArray((seen() + ids).toList().takeLast(200)).toString()).apply()
     }
 
     /** 지금 보여 줄 공지(숨긴 과목·알림 끈 과목 제외). */
