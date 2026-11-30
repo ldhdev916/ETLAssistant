@@ -2,6 +2,7 @@ import NotifyKit
 import SwiftUI
 
 /// 설정 → 학식 알림: 켜기, 자주 가는 식당(여러 개), 끼니별 시각. 바꾸면 바로 저장하고 예약을 다시 맞춘다.
+/// 아래 "완료"(2026-12-01, Android와 같음)를 누르면 닫힌다. 바꿀 때마다 이미 저장했으므로 고른 것이 그대로 남고, 뒤로 가기도 그대로 된다.
 struct MealSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var settings = MealSync.settings.load()
@@ -59,6 +60,12 @@ struct MealSettingsView: View {
                 .padding(.top, 8)
                 .ymReadableWidth(YMLayout.formWidth)
             }
+            // 뒤로 가기 말고도 분명히 끝낼 수 있게(첫 실행 안내의 "다음"과 같은 모양). 고를 때마다 저장했으므로 닫기만 한다.
+            YMPrimaryButton("완료") { dismiss() }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+                .ymReadableWidth(YMLayout.formWidth)
+                .accessibilityIdentifier("meal-settings-done")
         }
         .background(YMColor.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)

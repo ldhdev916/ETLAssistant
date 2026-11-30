@@ -15,6 +15,12 @@ struct MealMenuView: View {
     @State private var showAll = false
 
     private var today: DayDate { ZoneClock.localDate(Date(), EtlLogic.kst) }
+
+    /// [initialDate]·[initialKind]: 홈의 학식 카드가 보인 날·끼니로 연다(없으면 오늘·지금 끼니).
+    init(initialDate: DayDate? = nil, initialKind: MealKind? = nil) {
+        if let initialDate { _date = State(initialValue: initialDate) }
+        if let initialKind { _kind = State(initialValue: initialKind) }
+    }
     private var favorites: [String] { MealSync.settings.load().restaurants }
 
     /// 지금 시각에 맞는 끼니(아침 ~10시, 점심 ~14시, 그 뒤 저녁).

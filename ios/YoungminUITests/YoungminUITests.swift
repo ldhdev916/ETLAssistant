@@ -46,6 +46,11 @@ final class YoungminUITests: XCTestCase {
         demo.tap()
 
         XCTAssertTrue(app.buttons["chat-menu"].waitForExistence(timeout: 15))
+        // 앱을 열면 대화 앞에 홈이 보인다(2026-12-01). 서랍(넓은 화면은 옆 목록)에서 대화를 고르면 대화로 간다.
+        let homeAsk = app.descendants(matching: .any).matching(identifier: "home-ask-input").firstMatch
+        XCTAssertTrue(homeAsk.waitForExistence(timeout: 10), "Home must be the first screen")
+        capture("02-home")
+        openConversationFromHome(app, sampleChatTitle)
         capture("02-chat")
         checkChatKeyboardDismissal(app)
         let darkMode = app.buttons["다크 모드로 전환"]
@@ -81,7 +86,14 @@ final class YoungminUITests: XCTestCase {
             app.buttons["뒤로"].tap()
         }
         XCTAssertTrue(app.buttons["chat-menu"].waitForExistence(timeout: 10))
+        // 대화 상단의 ‹로 홈에 돌아간다(대화는 그대로).
+        app.buttons["chat-home"].tap()
+        XCTAssertTrue(homeAsk.waitForExistence(timeout: 10), "The back button must return to home")
+        capture("08-home-again")
     }
+
+    /// 샘플 데이터의 지금 대화 제목(DemoSeed).
+    private let sampleChatTitle = "이번 주 마감 과제 알려줘"
 
     /// iPad 전용: 세로·가로, 옆 대화 목록, 다크 모드, 시트를 찍는다. 13인치 기기에서 찍은 것은 App Store 스크린샷 크기다.
     /// 이름 순서로 `testSampleDataNavigation` 뒤에 돌아 샘플 데이터가 이미 켜져 있다(혼자 돌리면 환영 화면에서 켠다).
@@ -112,6 +124,12 @@ final class YoungminUITests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["내 일정"].firstMatch.waitForExistence(timeout: 5), "Sidebar must be visible on a full-screen iPad")
         XCTAssertEqual(menu.label, "대화 목록 숨기기")
+        // 앱을 열면 홈(2026-12-01). 옆 목록에서 대화를 고르면 대화로 간다.
+        let homeAsk = app.descendants(matching: .any).matching(identifier: "home-ask-input").firstMatch
+        if homeAsk.waitForExistence(timeout: 5) {
+            capture("ipad-01-home-portrait")
+            openConversationFromHome(app, sampleChatTitle)
+        }
         capture("ipad-02-chat-portrait")
         rotate(.landscapeLeft)
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
@@ -203,6 +221,17 @@ final class YoungminUITests: XCTestCase {
         for _ in 0..<5 { if profile.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(profile.exists)
         capture("fake-etl-settings")
+    }
+
+    /// 홈에서 대화 하나를 연다: iPad regular 폭은 옆 목록에서 바로, 아이폰은 메뉴로 서랍을 열고 고른다.
+    @MainActor
+    private func openConversationFromHome(_ app: XCUIApplication, _ title: String) {
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch
+        if !(row.exists && row.isHittable) { app.buttons["chat-menu"].tap() }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Conversation must be listed")
+        row.tap()
+        let input = app.descendants(matching: .any).matching(identifier: "chat-input").firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 10), "Opening a conversation must show the chat")
     }
 
     /// 서랍 항목을 연다. iPad regular 폭에서는 옆 목록에 이미 보이고, 아이폰은 메뉴로 서랍을 먼저 연다.

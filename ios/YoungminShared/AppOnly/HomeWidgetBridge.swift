@@ -139,8 +139,8 @@ enum ShareInbox {
         for extra in attachments.dropFirst(room) { if let p = extra.path { try? FileManager.default.removeItem(atPath: p) } }
         if s.dropped > 0 || attachments.count > room { ToastCenter.shared.show("한 번에 \(AttachmentLogic.MAX_PENDING)개까지 첨부할 수 있어요") }
         DiagLog.logger.notice("share: applied files=\(min(attachments.count, room)) text=\(s.text != nil) failures=\(failures.count) dropped=\(s.dropped)")
-        // 입력창을 채우고 채팅 뿌리로(보내지 않음).
-        app.openFromNotification(prefill: s.text, route: nil)
+        // 입력창을 채우고 대화로(보내지 않음). 파일만 받았어도 홈이 아니라 대화를 보인다.
+        app.openFromNotification(prefill: s.text, route: nil, chat: true)
     }
 }
 

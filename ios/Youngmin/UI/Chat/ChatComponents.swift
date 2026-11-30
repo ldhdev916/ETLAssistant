@@ -2,7 +2,8 @@ import ChatKit
 import GameController
 import SwiftUI
 
-/// 상단바(Kotlin `ChatTopBar`): 높이 56, 시작 4 / 끝 8. [메뉴] 제목(기본 영민이) ……… [새 대화] [테마] [설정].
+/// 상단바(Kotlin `ChatTopBar`): 높이 56, 시작 4 / 끝 8. [‹ 홈] [메뉴] 제목(기본 영민이) ……… [새 대화] [테마] [설정].
+/// ‹는 홈으로 간다(Android의 뒤로 가기, 2026-12-01). 대화·초안·답변은 그대로 남는다.
 struct ChatTopBar: View {
     let onMenu: () -> Void
     let onNewChat: () -> Void
@@ -10,10 +11,16 @@ struct ChatTopBar: View {
     /// regular 폭(iPad)에서는 옆 대화 목록 숨기기/보이기 버튼이 된다.
     var menuSymbol = "line.3.horizontal"
     var menuLabel = "대화 목록"
+    /// 홈으로(nil이면 버튼 없음).
+    var onHome: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 0) {
+            if let onHome {
+                iconButton("chevron.left", "홈으로", action: onHome)
+                    .accessibilityIdentifier("chat-home")
+            }
             iconButton(menuSymbol, menuLabel, action: onMenu)
                 .accessibilityIdentifier("chat-menu")
             // 제목은 설정 → 앱 꾸미기에서 바꿀 수 있다(AppLookStore, 비면 "영민이"). VoiceOver도 이 글을 읽는다.

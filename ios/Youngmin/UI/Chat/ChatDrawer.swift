@@ -97,7 +97,8 @@ struct ChatDrawerContainer<Content: View, Drawer: View>: View {
     }
 }
 
-/// 서랍 내용(Kotlin `ChatDrawer`): "대화" → 진입 행(새 대화·내 일정·시간표·알림 기록) → 날짜 묶음별 대화 목록.
+/// 서랍 내용(Kotlin `ChatDrawer`): "대화" → 홈 → 진입 행(새 대화·내 일정·시간표·알림 기록·학식) → 날짜 묶음별 대화 목록.
+/// 홈을 보는 동안에는 "홈"을 선택된 것으로 칠하고 지금 대화는 칠하지 않는다.
 /// `sidebar`면 regular 폭에서 채팅 옆에 늘 붙어 있는 목록이다: 열고 닫기가 없고, 대화가 바뀌면 바로 목록을 새로 읽는다.
 struct ChatDrawer: View {
     let controller: ChatController
@@ -119,7 +120,9 @@ struct ChatDrawer: View {
                 .foregroundStyle(YMColor.label)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
+            homeEntry
             entry("square.and.pencil", "새 대화", brand: true) {
+                controller.showChat()
                 if controller.newConversation() { close() }
             }
             entry("note.text", "내 일정") { go(.mySchedule) }
@@ -201,6 +204,33 @@ struct ChatDrawer: View {
         navigate(route)
     }
 
+    /// 맨 위 "홈"(2026-12-01). 지금 홈을 보고 있으면 브랜드 바탕.
+    private var homeEntry: some View {
+        let selected = controller.homeShown
+        return Button {
+            controller.showHome()
+            close()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "house")
+                    .font(.system(size: 18))
+                    .foregroundStyle(selected ? YMColor.brandPrimary : YMColor.label)
+                    .frame(width: 20, height: 20)
+                Text("홈")
+                    .font(YMFont.body1Medium)
+                    .foregroundStyle(selected ? YMColor.brandPrimary : YMColor.label)
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(selected ? YMColor.brandSubtle : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(YMRowPressStyle())
+        .padding(.horizontal, 12)
+        .accessibilityValue(selected ? "지금 보는 화면" : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private func entry(_ icon: String, _ title: String, brand: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
@@ -222,7 +252,7 @@ struct ChatDrawer: View {
 
     /// 답하는 대화는 제목 옆에 작은 돌아가는 표시(2026-11-27). 답하는 중에도 열기·이름 바꾸기가 되고, 지우면 그 답변을 먼저 멈춘다.
     private func row(_ meta: ChatMeta) -> some View {
-        let current = meta.id == controller.chatId
+        let current = meta.id == controller.chatId && !controller.homeShown
         let answering = controller.runningChats.contains(meta.id)
         let tint = YMColor.labelSecondary
         return HStack(spacing: 0) {
@@ -259,7 +289,10 @@ struct ChatDrawer: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(current ? YMColor.brandSubtle : Color.clear))
         .contentShape(RoundedRectangle(cornerRadius: 12))
         .onTapGesture {
-            if controller.openConversation(meta.id) { close() }
+            if controller.openConversation(meta.id) {
+                controller.showChat()
+                close()
+            }
         }
         .onLongPressGesture { menuTarget = meta }
         .padding(.horizontal, 12)

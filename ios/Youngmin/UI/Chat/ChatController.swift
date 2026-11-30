@@ -65,6 +65,8 @@ final class ChatController {
     var importing = 0
     /// 답하는 대화(서랍의 돌아가는 표시).
     private(set) var runningChats: Set<String> = []
+    /// 답하는 대화(시작 순서, 홈의 "진행 중인 대화").
+    private(set) var runningOrder: [String] = []
     /// 대화별 "생각하는 중…"/"조회하는 중…" 한 줄.
     private(set) var activities: [String: String] = [:]
     /// 지금 보는 대화가 답하는 중인가(보내기 대신 멈춤 버튼). 다른 대화의 답변과는 상관없다.
@@ -75,6 +77,11 @@ final class ChatController {
     var finishBar: FinishBarItem?
     /// 다른 대화가 쓰기 확인을 기다림(위쪽 배너, 누르면 그 대화).
     private(set) var approvalElsewhere: String?
+    /// 확인을 기다리는 모든 대화(요청 순서, 홈의 "진행 중인 대화").
+    private(set) var approvalChats: [String] = []
+    /// 홈을 보이는가(아니면 대화, 2026-12-01). 홈은 채팅 화면 안의 한 자리라 홈으로 가도 답변·입력창 초안·보낼 첨부·쓰기 확인 요청이
+    /// 그대로 남는다. 홈에서는 보고 있는 대화가 없다: 끝난 답변은 아래 막대로, 확인 요청은 홈 배너로 알린다.
+    private(set) var homeShown = true
     /// 채팅 화면이 보이는가(ChatView가 알린다). 안 보일 때 끝난 답변은 기기 알림으로 알린다.
     @ObservationIgnored var chatScreenVisible = true
     private(set) var models: [ModelInfo] = []
@@ -199,6 +206,47 @@ final class ChatController {
 
     static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
+    // MARK: 홈(2026-12-01)
+
+    /// 지금 보이는 대화(홈이면 없음).
+    private var visibleChatId: String { homeShown ? "" : chatId }
+
+    /// 홈으로 간다(서랍의 "홈", 채팅 상단의 ‹). 대화·초안·첨부·답변·확인 요청은 그대로다.
+    func showHome() {
+        guard !homeShown else { return }
+        homeShown = true
+        refreshConversations()
+        refreshApproval()
+    }
+
+    /// 지금 대화를 보인다. 확인을 기다리던 요청이 이 대화 것이면 확인 창이 뜬다.
+    func showChat() {
+        guard homeShown else { return }
+        homeShown = false
+        if finishBar?.chatId == chatId { finishBar = nil }
+        refreshApproval()
+        scrollToBottomToken &+= 1
+    }
+
+    /// 홈의 "영민이에게 물어보기"에서 보내기: 새 대화에 그 글을 넣고 보낸다. 못 보내면(로그인 전 등) 글은 새 대화의 입력창에 남는다.
+    func askFromHome(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return }
+        showChat()
+        newConversation()
+        input = t
+        send(t, clearInput: true)
+    }
+
+    /// 일정 등록을 비서에게 맡기기("✨ 비서가 공지 읽고 채우기"): 새 대화를 열고 입력창만 채운다(보내지 않음).
+    /// 보던 대화의 입력창 글·첨부는 그 대화에 남고, 답하는 중이면 그 답변도 그대로 이어진다(Android `DraftIntents.askAssistant`).
+    func openNewConversation(prefill: String) {
+        showChat()
+        newConversation()
+        input = prefill
+        scrollToBottomToken &+= 1
+    }
+
     // MARK: 보내기
 
     /// 보내기/중단 버튼(Android `onSendClicked`).
@@ -232,6 +280,7 @@ final class ChatController {
         let turn = RunningTurn(cancellation: TurnCancellation(), modelAuto: choice.isAuto)
         turns[forChat] = turn
         runningChats.insert(forChat)
+        if !runningOrder.contains(forChat) { runningOrder.append(forChat) }
         activities[forChat] = ActivityTracker.THINKING
         holdBackground()
         turn.task = Task { [weak self] in
@@ -406,6 +455,7 @@ final class ChatController {
         guard turns[chat] === turn else { return }
         turns[chat] = nil
         runningChats.remove(chat)
+        runningOrder.removeAll { $0 == chat }
         activities[chat] = nil
         approvals.cancel(origin: chat)
         if turn.deleted {
@@ -413,7 +463,7 @@ final class ChatController {
         } else {
             sync(chat)
             let text = TurnLogic.finishText(title: chats.get(chat)?.title, ok: end == .completed)
-            switch TurnLogic.finishNotice(chatId: chat, visibleChatId: chatId, chatScreenVisible: chatScreenVisible, end: end, deleted: false) {
+            switch TurnLogic.finishNotice(chatId: chat, visibleChatId: visibleChatId, chatScreenVisible: chatScreenVisible, end: end, deleted: false) {
             case .none: break
             case .bar: finishBar = FinishBarItem(chatId: chat, text: text)
             case .notification: LocalNotifications.shared.postAnswerDone(chatId: chat, text: text)
@@ -647,14 +697,19 @@ final class ChatController {
         approvalHost = nil
         approval = nil
         approvalElsewhere = nil
+        approvalChats = []
     }
 
     /// 확인 창은 그 요청을 낸 대화를 보고 있을 때만 띄운다. 다른 대화의 요청만 있으면 위쪽 배너로 알린다(누르면 그 대화로).
     /// 대화를 옮겨도 요청은 취소되지 않는다(취소는 화면을 떠날 때, 그 답변이 끝날 때, 90초).
     private func refreshApproval() {
-        guard approvalHost != nil else { approval = nil; approvalElsewhere = nil; return }
+        guard approvalHost != nil else { approval = nil; approvalElsewhere = nil; approvalChats = []; return }
         let pending = approvals.pending()
-        switch TurnLogic.approvalUi(pending.map { (id: $0.id, chatId: $0.origin) }, visibleChatId: chatId) {
+        var waiting: [String] = []
+        for p in pending { if let o = p.origin, !waiting.contains(o) { waiting.append(o) } }
+        approvalChats = waiting
+        // 홈에서는 보고 있는 대화가 없다: 대화를 아는 요청은 홈 배너·"진행 중인 대화"로 알리고, 누르면 그 대화에서 확인 창이 뜬다.
+        switch TurnLogic.approvalUi(pending.map { (id: $0.id, chatId: $0.origin) }, visibleChatId: visibleChatId) {
         case .dialog(let requestId):
             approvalElsewhere = nil
             if approval?.id != requestId { approval = pending.first { $0.id == requestId } }

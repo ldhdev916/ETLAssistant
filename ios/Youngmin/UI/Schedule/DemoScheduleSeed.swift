@@ -77,7 +77,14 @@ enum DemoScheduleSeed {
             item(3, 90005, "HW4 · 조건부 확률", at(10, 23, 59), online: false),
             item(4, 90006, "퀴즈 3", at(-1, 23, 59), missing: true),
         ]
-        SchedStores.snapshot.save(Snapshot(now.addingTimeInterval(-40 * 60), items, []))
+        // 홈의 "새 공지"에 보일 최근 공지(본문은 종류 판정에만 쓰고 저장하지 않는다).
+        let notices = [
+            AnnouncementItem(examAnnouncementId, courses[1].id, courses[1].name, "기말고사 안내", now.addingTimeInterval(-20 * 3600),
+                             "\(ETL)/\(courses[1].id)/discussion_topics/\(examAnnouncementId)", "기말고사는 301동 118호에서 봅니다. 공학용 계산기를 지참하세요."),
+            AnnouncementItem(770_003, courses[0].id, courses[0].name, "보강 안내", now.addingTimeInterval(-6 * 3600),
+                             "\(ETL)/\(courses[0].id)/discussion_topics/770003", "토요일 10:00~11:15 301동 118호에서 보강합니다."),
+        ]
+        SchedStores.snapshot.save(Snapshot(now.addingTimeInterval(-40 * 60), items, notices))
     }
 
     private static func seedMine() {

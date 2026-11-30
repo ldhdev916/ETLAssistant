@@ -13,7 +13,7 @@
 }
 
 표준 id: splash, onboarding-welcome, onboarding-token, onboarding-chatgpt, onboarding-notify, onboarding-done, privacy-policy,
-chat, chat-drawer, chat-model-picker, chat-image-preview, chat-update-prompt, chat-cleanup-prompt, chat-pending-notices, chat-write-approval,
+home, chat, chat-drawer, chat-model-picker, chat-image-preview, chat-update-prompt, chat-cleanup-prompt, chat-pending-notices, chat-write-approval,
 my-schedule, my-schedule-edit, my-schedule-submission-check, schedule-draft, timetable, timetable-custom-course, timetable-change-edit,
 notify-history, settings, course-alerts, calendar-settings, share-receiver, notification,
 widget-deadlines, widget-deadlines-compact, widget-timetable, widget-timetable-tall, widget-next-class.

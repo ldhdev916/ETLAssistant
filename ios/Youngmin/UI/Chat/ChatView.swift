@@ -5,8 +5,9 @@ import PhotosUI
 import QuickLook
 import SwiftUI
 
-/// 채팅 화면(Kotlin `ChatRoot`/`ChatScreen`). 앱의 홈이자 NavigationStack 뿌리.
-/// 구조: 상단바 → 칩 줄 → 배너 → 메시지 영역 → 활동 줄 → 보낼 첨부 줄 → 입력 바. 서랍은 전체를 덮는 커스텀 오버레이.
+/// 채팅 화면(Kotlin `ChatRoot`/`ChatScreen`). NavigationStack 뿌리이고, 뿌리 자리에 홈(`HomeView`, 2026-12-01) 또는 대화를 보인다.
+/// 앱을 열면 홈, 대화를 가리키는 진입(답변 완료 알림·입력창 채우기·공유)은 대화. 같은 화면 안이라 홈으로 가도 대화·초안·첨부·답변이 남는다.
+/// 대화 구조: 상단바 → 칩 줄 → 배너 → 메시지 영역 → 활동 줄 → 보낼 첨부 줄 → 입력 바. 서랍은 전체를 덮는 커스텀 오버레이.
 /// 가로 폭이 regular(iPad 전체 화면·넓은 Split View)이면 서랍 대신 대화 목록을 왼쪽에 붙이고(상단 메뉴 버튼으로 숨기기/보이기),
 /// 본문은 가운데 읽기 좋은 폭으로 모은다. compact 폭(아이폰, iPad Slide Over·좁은 Split View)은 원래 오버레이 서랍 그대로다.
 struct ChatView: View {
@@ -44,6 +45,10 @@ struct ChatView: View {
     @SceneStorage("chat.sidebarVisible") private var sidebarVisible = true
     /// 입력 칸 포커스(키보드). 서랍·시트·다른 화면이 채팅을 가리거나 메시지 영역을 누르면 내린다.
     @FocusState private var inputFocused: Bool
+    /// 홈의 "영민이에게 물어보기" 포커스.
+    @FocusState private var homeFocused: Bool
+    /// 홈이 읽어 둔 값과 입력 중인 글(홈과 대화를 오가도 남는다).
+    @State private var home = HomeModel()
 
     /// 옆에 붙는 대화 목록을 쓰는 폭인가(regular). 아이폰은 항상 아니다.
     private var wide: Bool { sizeClass == .regular }
@@ -75,7 +80,7 @@ struct ChatView: View {
 
     private var navigationStack: some View {
         NavigationStack(path: $path) {
-            ChatDrawerContainer(isOpen: $drawerOpen, overlayEnabled: !wide, onDragOpen: { inputFocused = false }) {
+            ChatDrawerContainer(isOpen: $drawerOpen, overlayEnabled: !wide, onDragOpen: { inputFocused = false; homeFocused = false }) {
                 content
             } drawer: {
                 ChatDrawer(controller: controller, isOpen: $drawerOpen) { route in
@@ -90,9 +95,10 @@ struct ChatView: View {
                 path = app.openRoute.map { [$0] } ?? []
             }
             .navigationDestination(for: AppRoute.self) { route in
-                // 초안 창의 "✨ 비서가 공지 읽고 채우기": 채팅 입력창을 채우고(보내지 않음) 채팅으로 돌아온다.
+                // 초안 창의 "✨ 비서가 공지 읽고 채우기": 새 대화를 열고 입력창만 채운다(보내지 않음, 2026-12-01).
+                // 보던 대화의 입력창 글·첨부와 답하는 중인 답변은 그대로 남는다.
                 route.destination.environment(\.schedOpenChat) { prefill in
-                    controller.input = prefill
+                    controller.openNewConversation(prefill: prefill)
                     path = []
                 }
             }
@@ -132,7 +138,12 @@ struct ChatView: View {
         .onChange(of: pendingNotices.count) { _, n in controller.pendingNoticeCount = n }
         // 채팅을 가리는 것이 뜨면 키보드를 먼저 내린다. 포커스를 남겨 두면 키보드가 서랍·시트 위에 남거나
         // 시트를 닫을 때 SwiftUI가 포커스를 되살려 키보드가 다시 올라온다.
-        .onChange(of: chatCovered) { _, covered in if covered { inputFocused = false } }
+        .onChange(of: chatCovered) { _, covered in
+            if covered {
+                inputFocused = false
+                homeFocused = false
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .pendingNoticesChanged)) { _ in
             // 대화 중에 갑자기 뜨지 않게 목록·칩만 바꾼다(자동 표시는 다음에 채팅을 열 때).
             if path.isEmpty, !showPendingNotices { loadPendingNotices(otherPrompt: true) }
@@ -217,20 +228,50 @@ struct ChatView: View {
         Binding(get: { controller.approval != nil }, set: { _ in })
     }
 
+    /// 상단 메뉴 버튼: 아이폰은 서랍을 열고, regular 폭은 옆 목록을 숨기거나 보인다.
+    private func openMenu() {
+        if wide {
+            sidebarVisible.toggle()
+        } else {
+            inputFocused = false
+            homeFocused = false
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { drawerOpen = true }
+        }
+    }
+
+    private var menuSymbol: String { wide ? "sidebar.left" : "line.3.horizontal" }
+    private var menuLabel: String { wide ? (sidebarVisible ? "대화 목록 숨기기" : "대화 목록 보기") : "대화 목록" }
+
+    /// 뿌리 자리: 홈 또는 대화.
+    @ViewBuilder
     private var content: some View {
+        if controller.homeShown {
+            HomeView(controller: controller, model: home, focused: $homeFocused, menuSymbol: menuSymbol, menuLabel: menuLabel,
+                     onMenu: openMenu,
+                     onChatList: {
+                         // 홈의 "대화 목록 보기"는 넓은 화면에서 옆 목록을 숨기지 않고 보이게만 한다.
+                         if wide { sidebarVisible = true } else { openMenu() }
+                     },
+                     onSettings: { path.append(.settings) },
+                     navigate: { path.append($0) },
+                     onPendingNotices: { showPendingNotices = true })
+        } else {
+            chatContent
+        }
+    }
+
+    private var chatContent: some View {
         VStack(spacing: 0) {
             ChatTopBar(
-                onMenu: {
-                    if wide {
-                        sidebarVisible.toggle()
-                    } else {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { drawerOpen = true }
-                    }
-                },
+                onMenu: openMenu,
                 onNewChat: { controller.newConversation() },
                 onSettings: { path.append(.settings) },
-                menuSymbol: wide ? "sidebar.left" : "line.3.horizontal",
-                menuLabel: wide ? (sidebarVisible ? "대화 목록 숨기기" : "대화 목록 보기") : "대화 목록"
+                menuSymbol: menuSymbol,
+                menuLabel: menuLabel,
+                onHome: {
+                    inputFocused = false
+                    controller.showHome()
+                }
             )
             chipRow
                 .ymReadableWidth(YMLayout.chatWidth)
@@ -326,7 +367,8 @@ struct ChatView: View {
         pendingChoice = nil
         switch choice {
         case .open(let route): path.append(route)
-        case .prefill(let text): controller.input = text
+        // 일정 등록을 비서에게 맡기기: 새 대화에 채운다(보내지 않음). 보던 대화의 초안·답변은 그대로.
+        case .prefill(let text): controller.openNewConversation(prefill: text)
         }
     }
 

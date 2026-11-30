@@ -1,3 +1,4 @@
+import ETLKit
 import NotifyKit
 import SwiftUI
 
@@ -17,6 +18,8 @@ enum AppRoute: Hashable {
     case timetableDraft(String)
     /// 학식 메뉴 보기(서랍·학식 알림).
     case mealMenu
+    /// 학식 메뉴를 그 날(`YYYY-MM-DD`)·끼니(`MealKind` 이름)로 연다(홈의 학식 카드).
+    case mealMenuAt(String, String)
     /// 설정 → 학식 알림.
     case mealSettings
 
@@ -38,6 +41,7 @@ enum AppRoute: Hashable {
         case .scheduleDraft(let json): MyScheduleView(draft: ScheduleDraft.fromJson(json))
         case .timetableDraft(let json): TimetableView(draft: ScheduleDraft.fromJson(json))
         case .mealMenu: MealMenuView()
+        case .mealMenuAt(let date, let kind): MealMenuView(initialDate: DayDate.parse(date), initialKind: MealKind(rawValue: kind))
         case .mealSettings: MealSettingsView()
         }
     }
