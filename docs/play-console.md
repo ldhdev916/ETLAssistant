@@ -10,9 +10,9 @@ Play Console 메뉴 이름은 화면 언어와 시기에 따라 조금 다를 �
 
 | 항목 | 값 |
 |---|---|
-| 파일 | `~/shared/youngmin-play-v0.4.0.aab` (169,710,557바이트) |
-| sha256 | `fb9b1f789a3fec3814e38aeb93be4d23ced2a9964f79de7b0e0ce1df1790be5d` (`releases/youngmin-play-v0.4.0.aab.sha256`, git 무시) |
-| versionCode / versionName | 29 / 0.4.0 |
+| 파일 | `~/shared/youngmin-play-v0.4.1.aab` (169,774,388바이트, AI 답변 신고·학식 파서 수정 포함) |
+| sha256 | `07c77bd198d1c6247cedfca53bb8a908613f1e36709d027037791524a9e67ebe` (`releases/youngmin-play-v0.4.1.aab.sha256`, git 무시) |
+| versionCode / versionName | 30 / 0.4.1 |
 | targetSdk / minSdk | 36 / 26 (새 앱·업데이트는 2026-08-31부터 API 36 이상 필요) |
 | ABI | arm64-v8a만. Play가 arm64 기기에만 배포해요 |
 | 서명 | 업로드 키 `CN=Youngmin, O=etl-android`, SHA-256 `D4:55:CB:0F:A4:17:14:53:7E:82:60:D5:59:8F:8C:FF:DE:46:5A:53:4E:1D:31:18:B7:1B:A7:B1:F6:5E:32:02` |
@@ -400,8 +400,8 @@ Codex 실행 파일(`libcodex.so`, `libcodex-modehost.so`)은 AAB 안에 들어 
    - 참여 링크(공유 가능한 링크)를 복사하고 변경사항 저장. 링크는 출시가 "게시됨" 상태가 된 뒤에 열려요(처음엔 몇 시간 걸릴 수 있어요).
 7. **새 버전 만들기(Create new release)**:
    - Play 앱 서명: 처음이면 "Google에서 생성한 키 사용"으로 계속(0항).
-   - App bundle 올리기: `~/shared/youngmin-play-v0.4.0.aab`. 올린 뒤 버전 코드 29, 버전 이름 0.4.0인지 봐요.
-   - 버전 이름(Release name): `0.4.0 (29)`
+   - App bundle 올리기: `~/shared/youngmin-play-v0.4.1.aab`. 올린 뒤 버전 코드 30, 버전 이름 0.4.1인지 봐요.
+   - 버전 이름(Release name): `0.4.1 (30)`
    - 출시 노트:
 
 ```
@@ -465,7 +465,7 @@ Google Play 첫 테스트 버전이에요.
 
 1. [ ] Play Console 계정 인증 끝내기.
 2. [x] 6항 AI 신고 방법 정하기·구현(1번 메일 앱으로 보내기, 2026-12-01).
-   [ ] 신고 기능이 든 AAB를 다시 만들기(versionCode 올림). 0항의 v0.4.0(29) AAB에는 신고 기능이 없으니 그것을 올리지 않아요.
+   [x] 신고 기능이 든 AAB를 다시 만들기: v0.4.1(30), 0항. 예전 `youngmin-play-v0.4.0.aab`(29)는 신고 기능이 없으니 올리지 않아요.
 3. [ ] 가상 eTL 경로를 Play 빌드로 기기에서 확인(4항 1~6번).
 4. [ ] 개인정보처리방침 URL 정하기(1항 끝). Play 빌드 차이 두 줄은 처리방침 1.8에 반영했어요.
 5. [x] 스토어 연락처 이메일 정하기: `parkym235@gmail.com`(앱 안 신고·문의 메일과 같은 주소).
