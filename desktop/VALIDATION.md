@@ -1,5 +1,12 @@
 # Windows 0.5.4 검증
 
+## 학식 메뉴 알림·앱 아이콘 색 (2026-11-30, 버전 미변경)
+
+- JVM: `MealsTest` 4개(받아 둔 메뉴로 끼니당 한 번, 설정을 바꾼 시각 이전 끼니 제외, 메뉴 없는 끼니·받지 못한 날 건너뛰기, 나중에 3일·거절, 잘못된 값 거부, 받기 간격·실패 재시도, `snu_menu`의 자주 가는 식당 우선·오래된 메뉴 대체·날짜 범위, 도구 노출)와 기존 전체 `gradlew -p desktop test` 통과. 생협 HTML은 Android와 같은 줄인 fixture.
+- Node 28개(아이콘 ID·다시 칠하기의 알파/경계 섞임, 학식 명령 검증 포함), UI 39개(첫 실행 학식 단계 고르기·건너뛰기, 기존 사용자 묻기 나중에/받기, 안내를 닫은 실행에서는 묻지 않음, 메뉴 보기의 끼니·날짜·자주 가는 곳·새로고침, 설정의 학식·아이콘) 통과. 캡처: `build/reports/meal-view.png`, `meal-prompt.png`, `meal-onboarding.png`, `settings-meal-icon.png`.
+- Linux의 실제 Electron + Kotlin 백엔드(Codex 런타임 없음)로 생협 사이트에서 실제 오늘 메뉴 13곳을 받아 `meal.json`에 저장·메뉴 보기에 표시, 아이콘 노을 선택이 `appearance.json`·트레이/창 아이콘·앱 안 마스코트에 반영되는 것을 확인했습니다. `NativeImage.toBitmap()`이 알파를 미리 곱한 BGRA임을 실측해 다시 칠하기에 반영했습니다.
+- 미검증: 실제 Windows 알림 배너로 끼니 알림이 보이는지·클릭 시 메뉴 보기 열림, Windows 트레이 아이콘 실물 색, 생협이 메뉴를 늦게 올리는 날의 재시도.
+
 ## 0.5.4 설치와 자동 실행
 
 - TypeScript/Vite 빌드, Node 25개, 기존 UI 33개와 새 자동 실행 UI 1개, 배포 별칭 Python 검사 5개를 통과했습니다.

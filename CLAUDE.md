@@ -261,6 +261,7 @@ OAuth·Google API·Play 서비스 없이 `CalendarContract`만 쓴다. 대상은
 위치 권한 없이 구역별 식당 칩으로 고른다. 새 설치는 첫 실행 안내 `Step.MEAL`(건너뛰기 = `DECLINED`), 기존 사용자는 채팅을 열 때 `MealPrompt`(고르기/나중에 3일/안 받을래요; 순서: 업데이트 > 파일 정리 > 학식 > 공지 시트). 설정 → 학식(`MealSettingsActivity`), 서랍 → 학식(`MealActivity`), 비서 `snu_menu`(읽기 전용).
 파서·모델·계획·클라이언트·도구 결과(`MealMenu/MealParser/MealPlan/MealClient/MealToolLogic.kt`)는 `android.*` 없이 Windows 백엔드도 컴파일한다. 상세·기기 확인 항목은 `docs/phase3-log.md` "학식 메뉴 알림".
 iOS는 같은 사양(`ios/.../NotifyKit/MealMenu.swift`, `AssistantKit/MealClient.swift`·`ToolboxMeal.swift`, `Services/MealSync.swift`): 백그라운드 실행 보장이 없어 앱을 열 때·백그라운드 확인 때 3일치를 받아 `UNUserNotificationCenter`로 미리 예약하고(`meal:` 접두어), 앱을 며칠 안 열면 끊길 수 있다. 식당 ID는 기기 안에만 저장하므로 Android(고정 ID)와 iOS(정리한 이름) 규칙이 달라도 된다. 리다이렉트는 오류, 2MB·15초.
+**Windows(같은 날)**: `desktop/.../Meals.kt`가 오늘·내일 메뉴를 `meal.json`에 미리 받고(10분마다 필요 여부 확인) 15초 루프에서 받아 둔 메뉴로만 알림(`meal`, 방해 금지 예외, 누르면 메뉴 보기), 설정을 바꾼 시각 이전 끼니는 보내지 않는다(`armedAt`). UI는 `MealDialogs.tsx`(사이드바 학식, 설정, 첫 실행 학식 단계, 기존 사용자 한 번 묻기). 앱 아이콘 색 4종(default/sky/forest/sunset, Android·iOS와 같은 ID)은 Electron이 `robot.png`를 다시 칠해 트레이·창·알림에 쓰고(`icon-colors.cjs`) 앱 안 마스코트는 CSS로 바꾼다. 실행 파일·바로가기 아이콘은 그대로.
 
 **받은 파일 자동 정리(2026-11-24, 사용자 결정)**: 앱이 MediaStore로 폰 `Download/etl/`에 저장한 파일 중 저장(DATE_ADDED) 뒤 N일(2·7·30, "정리 안 함") 지난 것을 지운다(`files/DownloadCleanup`).
 AI가 만든 파일(`영민이가 만든 파일/`, `GeneratedFiles.isGenerated`)과 앱 소유가 아닌 항목은 건너뛴다(권한 요청 없음, 보안 예외는 조용히 무시). 앱 안 작업 폴더 14일 정리는 따로 그대로.
