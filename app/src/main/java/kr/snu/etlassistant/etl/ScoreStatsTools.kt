@@ -161,7 +161,7 @@ class ScoreStatsTools(private val context: Context) {
         appendLine(ScoreStats.statsText(e.stats))
         e.myScore?.let { appendLine("내 점수: ${ScoreStats.num(it)}" + (e.pointsPossible?.let { p -> " / ${ScoreStats.num(p)}" } ?: "")) }
             ?: e.pointsPossible?.let { appendLine("만점: ${ScoreStats.num(it)}") }
-        ScoreStats.position(e.stats, e.myScore)?.let { appendLine("위치: ${it.label} (어림)") }
+        ScoreStats.position(e.stats, e.myScore)?.let { appendLine("위치: ${it.label}" + if (it.kind == ScorePosition.Kind.EXACT) "" else " (어림)") }
         appendLine("출처: ${e.source.label}" + (e.sourceAnnouncementId?.let { " (공지 ID $it)" } ?: ""))
         append("이 폰에만 저장돼요.")
     }

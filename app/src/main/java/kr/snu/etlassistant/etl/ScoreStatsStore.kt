@@ -46,7 +46,7 @@ class ScoreStatsStore(context: Context) {
         val s = state()
         val gone = s.items.filter { it.id in ids }
         if (gone.isEmpty()) return gone
-        save(ScoreStats.State(s.items.filter { it.id !in ids }, s.hidden + gone.filter { it.source == ScoreSource.ETL || it.id.startsWith("ann:") || it.id.startsWith("board:") }.map { it.id }))
+        save(ScoreStats.State(s.items.filter { it.id !in ids }, s.hidden + gone.filter { it.source == ScoreSource.ETL || it.id.startsWith("ann:") || it.id.startsWith("board:") || it.id.startsWith("xlsx:") }.map { it.id }))
         return gone
     }
 

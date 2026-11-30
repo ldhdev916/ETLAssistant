@@ -24,6 +24,12 @@ object XlsxText {
         ZipFile(file).use { it.getEntry("xl/workbook.xml") != null }
     } catch (_: Exception) { false }
 
+    /** 셀 하나. [col]은 0부터(A=0), [formula]는 수식 저장값인지. */
+    data class Cell(val ref: String, val col: Int, val text: String, val formula: Boolean)
+    /** 보이는 시트 하나. [rows]는 빈 행을 뺀 순서대로(행 번호는 [Row.index], 0부터). */
+    data class Row(val index: Int, val cells: List<Cell>)
+    data class Sheet(val name: String, val rows: List<Row>)
+
     fun read(file: File, query: String? = null, maxChars: Int = EtlFiles.DEFAULT_TEXT_CHARS): Result {
         val limit = maxChars.coerceIn(1, EtlFiles.MAX_TEXT_CHARS)
         val needle = query?.trim().orEmpty()
@@ -35,6 +41,26 @@ object XlsxText {
             if (s.length > remaining) truncated = true
             if (remaining > 0) out.append(s.take(remaining))
         }
+        for (sheet in sheets(file)) {
+            append("--- 시트: ${sheet.name} ---\n")
+            sheet.rows.forEachIndexed { index, row ->
+                val cells = row.cells.map { cell ->
+                    val suffix = if (cell.formula) " (수식 저장값)" else ""
+                    "${cell.ref}: ${cell.text.replace(Regex("[\\r\\n\\t]+"), " ")}$suffix"
+                }
+                val line = cells.joinToString(" | ")
+                val matches = line.contains(needle, ignoreCase = true)
+                if (cells.isNotEmpty() && matches) matched++
+                // 검색해도 앞 세 행은 열 제목 확인용으로 함께 준다. 셀 주소로 빈 칸·행 경계를 보존한다.
+                if (cells.isNotEmpty() && (matches || index < 3)) append(line + "\n")
+            }
+        }
+        return Result(out.toString().trimEnd(), truncated, matched)
+    }
+
+    /** 보이는 시트의 저장된 셀 값(빈 셀 제외). 크기·DTD·외부 참조 안전장치는 [read]와 같다. */
+    fun sheets(file: File): List<Sheet> {
+        val result = mutableListOf<Sheet>()
         try {
             ZipFile(file).use { zip ->
                 var total = 0
@@ -88,9 +114,9 @@ object XlsxText {
                     if (uri.isAbsolute || uri.rawAuthority != null || !path.startsWith("xl/") || uri.query != null || uri.fragment != null) {
                         throw EtlException("엑셀 시트 경로가 올바르지 않습니다")
                     }
-                    append("--- 시트: ${sheet.getAttribute("name")} ---\n")
-                    val rows = xml(path).elements("row")
-                    rows.forEachIndexed { index, row ->
+                    val rows = xml(path).elements("row").mapIndexed { i, row ->
+                        val rowIndex = row.getAttribute("r").toIntOrNull()?.minus(1) ?: i
+                        var next = 0
                         val cells = row.elements("c").mapNotNull { cell ->
                             val value = cell.elements("v").firstOrNull()?.textContent.orEmpty()
                             val text = when (cell.getAttribute("t")) {
@@ -100,17 +126,14 @@ object XlsxText {
                                 "b" -> if (value == "1") "TRUE" else "FALSE"
                                 else -> value
                             }
-                            if (text.isEmpty()) null else {
-                                val suffix = if (cell.elements("f").isNotEmpty()) " (수식 저장값)" else ""
-                                "${cell.getAttribute("r")}: ${text.replace(Regex("[\\r\\n\\t]+"), " ")}$suffix"
-                            }
+                            val ref = cell.getAttribute("r")
+                            val col = column(ref) ?: next
+                            next = col + 1
+                            if (text.isEmpty()) null else Cell(ref, col, text, cell.elements("f").isNotEmpty())
                         }
-                        val line = cells.joinToString(" | ")
-                        val matches = line.contains(needle, ignoreCase = true)
-                        if (cells.isNotEmpty() && matches) matched++
-                        // 검색해도 앞 세 행은 열 제목 확인용으로 함께 준다. 셀 주소로 빈 칸·행 경계를 보존한다.
-                        if (cells.isNotEmpty() && (matches || index < 3)) append(line + "\n")
-                    }
+                        Row(rowIndex, cells)
+                    }.filter { it.cells.isNotEmpty() }
+                    result += Sheet(sheet.getAttribute("name"), rows)
                 }
             }
         } catch (e: EtlException) {
@@ -118,7 +141,13 @@ object XlsxText {
         } catch (_: Exception) {
             throw EtlException("엑셀 문서가 손상되었거나 지원하지 않는 형식입니다")
         }
-        return Result(out.toString().trimEnd(), truncated, matched)
+        return result
+    }
+
+    /** "AB12" → 27(A=0). 주소가 없거나 이상하면 null. */
+    internal fun column(ref: String): Int? {
+        val letters = Regex("^([A-Za-z]{1,3})\\d*$").matchEntire(ref.trim())?.groupValues?.get(1) ?: return null
+        return letters.uppercase().fold(0) { acc, ch -> acc * 26 + (ch - 'A' + 1) } - 1
     }
 
     private fun Element.elements(localName: String): List<Element> {

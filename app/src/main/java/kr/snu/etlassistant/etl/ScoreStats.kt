@@ -10,7 +10,8 @@ import kotlin.math.sqrt
 
 /*
  * 성적 통계(2026-11-28). 시험·과제의 점수 분포(최저·최고·평균, 있으면 사분위·표준편차)를 과목별로 폰에 저장하고
- * 내 점수가 어디쯤인지 **범위로만** 어림한다(정확한 등수는 말하지 않는다).
+ * 내 점수가 어디쯤인지 **범위로만** 어림한다. 예외: 학생별 점수가 모두 든 성적 파일(엑셀·CSV, [GradeSheet])에서 내 행을 찾았으면
+ * 그 파일로 센 정확한 등수([ExactRank])를 쓴다(2026-11-30 사용자 결정). 다른 학생 점수는 저장하지 않고 집계·내 등수만 남긴다.
  *
  * 출처
  * - eTL: 과제 목록의 `include[]=score_statistics`. 서울대 eTL(옛 Canvas)은 min/max/mean만 준다(S22 실측: 사분위 키 없음).
@@ -31,6 +32,8 @@ data class ScoreStatistics(
     val stddev: Double? = null,
     /** 응시·채점 인원(알면). */
     val count: Int? = null,
+    /** 학생별 점수 전체로 센 내 등수([ExactRank.score]가 내 점수와 같을 때만 쓴다). */
+    val exact: ExactRank? = null,
 ) {
     val isEmpty: Boolean get() = listOf(min, max, mean, q1, median, q3, stddev).all { it == null }
     val hasQuartiles: Boolean get() = q1 != null || median != null || q3 != null
@@ -38,12 +41,15 @@ data class ScoreStatistics(
     /** [other]의 값으로 빈 칸만 채운다(내 값이 먼저). */
     fun fillFrom(other: ScoreStatistics): ScoreStatistics = ScoreStatistics(
         min ?: other.min, max ?: other.max, mean ?: other.mean, q1 ?: other.q1, median ?: other.median, q3 ?: other.q3,
-        stddev ?: other.stddev, count ?: other.count,
+        stddev ?: other.stddev, count ?: other.count, exact ?: other.exact,
     )
 }
 
+/** 점수 [score]보다 높은 사람 [above]명, 같은 사람 [ties]명(나 포함). 등수는 [above]+1, [ties]>1이면 공동. */
+data class ExactRank(val score: Double, val above: Int, val ties: Int)
+
 enum class ScoreSource(val id: String, val label: String) {
-    ETL("etl", "eTL"), ANNOUNCEMENT("announcement", "공지"), MANUAL("manual", "직접");
+    ETL("etl", "eTL"), ANNOUNCEMENT("announcement", "공지"), MANUAL("manual", "직접"), FILE("file", "성적 파일");
 
     companion object {
         fun parse(id: String?): ScoreSource = entries.firstOrNull { it.id == id } ?: MANUAL
@@ -79,13 +85,14 @@ data class ScoreRow(val entry: ScoreStatEntry, val ids: List<String>, val source
 
 /**
  * 내 점수의 위치 어림.
+ * - [Kind.EXACT]: 성적 파일의 학생별 점수로 센 정확한 등수("87명 중 11등 · 상위 13%").
  * - [Kind.QUARTILES]: 사분위로 구간을 나눠 그 안은 고르게 퍼졌다고 보고 계산(정확한 순위가 아니다).
  * - [Kind.NORMAL]: 평균·표준편차만 있을 때 정규분포로 가정(라벨에 "정규분포 가정"을 붙인다).
  * - [Kind.MEAN]: 평균(과 최저·최고)만 있을 때 평균과의 차이만 말한다.
  * [topLow]~[topHigh]는 "상위 몇 %" 구간(10% 단위). [Kind.MEAN]이면 null.
  */
 data class ScorePosition(val kind: Kind, val label: String, val topLow: Int? = null, val topHigh: Int? = null, val diffFromMean: Double? = null) {
-    enum class Kind { QUARTILES, NORMAL, MEAN }
+    enum class Kind { EXACT, QUARTILES, NORMAL, MEAN }
 }
 
 object ScoreStats {
@@ -115,6 +122,7 @@ object ScoreStats {
      */
     fun position(s: ScoreStatistics, my: Double?): ScorePosition? {
         if (my == null || !my.isFinite()) return null
+        exact(s, my)?.let { return it }
         quartileRange(s, my)?.let { (lo, hi) -> return band(ScorePosition.Kind.QUARTILES, lo, hi, "") }
         val sd = s.stddev
         if (s.mean != null && sd != null && sd > EPS) {
@@ -135,6 +143,17 @@ object ScoreStats {
             return ScorePosition(ScorePosition.Kind.MEAN, facts.joinToString(" · "), diffFromMean = diff)
         }
         return facts.takeIf { it.isNotEmpty() }?.let { ScorePosition(ScorePosition.Kind.MEAN, it.joinToString(" · ")) }
+    }
+
+    /** 성적 파일로 센 등수. 점수가 바뀌었거나(직접 고침) 인원을 모르면 null. */
+    internal fun exact(s: ScoreStatistics, my: Double): ScorePosition? {
+        val e = s.exact ?: return null
+        val n = s.count ?: return null
+        if (abs(e.score - my) > EPS || n <= 0 || e.above < 0 || e.ties < 1 || e.above + e.ties > n) return null
+        val rank = e.above + 1
+        val top = maxOf(1, Math.round(rank * 100.0 / n).toInt()).coerceAtMost(100)
+        val label = "${n}명 중 ${if (e.ties > 1) "공동 " else ""}${rank}등 · 상위 $top%"
+        return ScorePosition(ScorePosition.Kind.EXACT, label, top, top)
     }
 
     /**
@@ -257,6 +276,7 @@ object ScoreStats {
             .put("stats", statsJson(s))
             .put("my_score", e.myScore ?: JSONObject.NULL).put("points_possible", e.pointsPossible ?: JSONObject.NULL)
             .put("position", pos?.label ?: JSONObject.NULL)
+            .put("position_exact", pos?.kind == ScorePosition.Kind.EXACT)
             .put("saved", EtlLogic.fmtKst(java.time.Instant.ofEpochMilli(e.fetchedAt)))
             .apply { e.sourceAnnouncementId?.let { put("source_announcement_id", it) } }
             .apply { e.sourceBoardId?.let { put("source_board_id", it) }; e.sourcePostId?.let { put("source_post_id", it) } }
@@ -266,6 +286,7 @@ object ScoreStats {
         s.min?.let { o.put("min", it) }; s.max?.let { o.put("max", it) }; s.mean?.let { o.put("mean", it) }
         s.q1?.let { o.put("q1", it) }; s.median?.let { o.put("median", it) }; s.q3?.let { o.put("q3", it) }
         s.stddev?.let { o.put("stddev", it) }; s.count?.let { o.put("count", it) }
+        s.exact?.let { o.put("exact", JSONObject().put("score", it.score).put("above", it.above).put("ties", it.ties)) }
     }
 
     // ---- 비서 저장(score_stats_save) 인자 검사 ------------------------------------------------
@@ -324,8 +345,11 @@ object ScoreStats {
             (0 until arr.length()).mapNotNull { i ->
                 val x = arr.optJSONObject(i) ?: return@mapNotNull null
                 val st = x.optJSONObject("stats") ?: JSONObject()
+                val exact = st.optJSONObject("exact")?.let { ex ->
+                    ex.dbl("score")?.let { ExactRank(it, ex.optInt("above", -1), ex.optInt("ties", 0)) }
+                }
                 val stats = ScoreStatistics(st.dbl("min"), st.dbl("max"), st.dbl("mean"), st.dbl("q1"), st.dbl("median"), st.dbl("q3"),
-                    st.dbl("stddev"), if (st.has("count")) st.optInt("count") else null)
+                    st.dbl("stddev"), if (st.has("count")) st.optInt("count") else null, exact)
                 val id = x.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 ScoreStatEntry(id, ScoreSource.parse(x.optString("src")), x.lng("cid"), x.optString("course"), x.lng("aid"), x.optString("title"),
                     stats, x.dbl("my"), x.dbl("pts"), x.optLong("at"), x.lng("ann"), x.lng("board"), x.lng("post"))

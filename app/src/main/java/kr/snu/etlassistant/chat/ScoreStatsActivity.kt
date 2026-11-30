@@ -256,6 +256,7 @@ private fun ScoreCard(r: ScoreRow, onDelete: () -> Unit, onEdit: () -> Unit) {
                 WantedTextButton(text = label, onClick = onEdit, modifier = Modifier.semantics { contentDescription = "${e.title} $label" })
             }
             when (pos?.kind) {
+                ScorePosition.Kind.EXACT -> Note("성적 파일의 학생별 점수로 센 등수예요(파일은 읽고 바로 지웠어요).")
                 ScorePosition.Kind.QUARTILES -> Note("사분위 사이는 고르게 퍼졌다고 보고 어림했어요.")
                 ScorePosition.Kind.NORMAL -> Note("평균과 표준편차만 있어 정규분포로 가정해 어림했어요.")
                 ScorePosition.Kind.MEAN -> if (!e.stats.hasQuartiles && e.stats.stddev == null) Note("현재 통계에 사분위·표준편차가 없어 몇 % 인지는 어림하지 않아요.")

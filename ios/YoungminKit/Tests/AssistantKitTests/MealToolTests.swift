@@ -139,8 +139,8 @@ private func cachedStore(_ date: String = "2026-11-30") -> MealMenuStore {
         let box = mealToolbox(store: store)
         let out = parsed(await box.run(name: "snu_menu", argumentsJSON: #"{"date":"tomorrow"}"#).text)
         let reqs = seen.all
-        #expect(reqs.count == 1)
-        let req = try #require(reqs.first)
+        #expect(reqs.count == 1, "snu_menu 결과: \(out)")
+        let req = try #require(reqs.first, "snu_menu 결과: \(out)")
         #expect(req.url?.absoluteString == "https://snuco.snu.ac.kr/foodmenu/?date=2026-12-01")
         #expect(req.httpMethod == "GET")
         #expect(req.value(forHTTPHeaderField: "Authorization") == nil)
