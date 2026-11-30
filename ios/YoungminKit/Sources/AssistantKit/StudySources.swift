@@ -422,6 +422,15 @@ public enum StudyLogic {
             if bytes[0..<10].allSatisfy({ $0 == 0 }) && bytes[10] == 0xff && bytes[11] == 0xff { return isPublicAddress(Array(bytes[12..<16])) }
             if bytes.allSatisfy({ $0 == 0 }) { return false }                                // ::
             if bytes[0..<15].allSatisfy({ $0 == 0 }) && bytes[15] == 1 { return false }    // ::1
+            // 옛 IPv4 호환 주소(::a.b.c.d)도 IPv4로 본다.
+            if bytes[0..<12].allSatisfy({ $0 == 0 }) { return isPublicAddress(Array(bytes[12..<16])) }
+            // NAT64(64:ff9b::/96): IPv6만 되는 망에서 iOS가 IPv4 주소를 이렇게 바꿔 준다. 안의 IPv4로 판정한다.
+            if bytes[0..<12] == [0x00, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0] { return isPublicAddress(Array(bytes[12..<16])) }
+            if bytes[0..<6] == [0x00, 0x64, 0xff, 0x9b, 0x00, 0x01] { return false }        // 64:ff9b:1::/48 (내부용 NAT64)
+            if bytes[0] == 0x20 && bytes[1] == 0x02 { return isPublicAddress(Array(bytes[2..<6])) } // 6to4(2002::/16): 안의 IPv4
+            if bytes[0..<4] == [0x20, 0x01, 0x00, 0x00] { return false }                    // Teredo(2001::/32): 안의 주소를 알 수 없다
+            if bytes[0..<4] == [0x20, 0x01, 0x0d, 0xb8] { return false }                    // 문서용 2001:db8::/32
+            if bytes[0..<8] == [0x01, 0x00, 0, 0, 0, 0, 0, 0] { return false }              // 버림용 100::/64
             if bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80 { return false }               // fe80::/10
             if bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0xc0 { return false }               // fec0::/10 (site-local)
             if (bytes[0] & 0xfe) == 0xfc { return false }                                   // fc00::/7
@@ -429,12 +438,17 @@ public enum StudyLogic {
             return true
         }
         guard bytes.count == 4 else { return false }
-        let (a, b) = (bytes[0], bytes[1])
+        let (a, b, c) = (bytes[0], bytes[1], bytes[2])
         if a == 0 || a == 10 || a == 127 { return false }
+        if a == 100 && (b & 0xc0) == 64 { return false }                                    // 100.64.0.0/10 (통신사 NAT)
         if a == 169 && b == 254 { return false }
         if a == 172 && (16...31).contains(b) { return false }
         if a == 192 && b == 168 { return false }
-        if a >= 224 { return false }
+        if a == 192 && b == 0 && (c == 0 || c == 2) { return false }                        // 192.0.0.0/24, 192.0.2.0/24
+        if a == 198 && (b & 0xfe) == 18 { return false }                                    // 198.18.0.0/15 (시험망)
+        if a == 198 && b == 51 && c == 100 { return false }                                 // 198.51.100.0/24 (문서용)
+        if a == 203 && b == 0 && c == 113 { return false }                                  // 203.0.113.0/24 (문서용)
+        if a >= 224 { return false }                                                        // 멀티캐스트, 240/4, 255.255.255.255
         return true
     }
 }
