@@ -7,11 +7,13 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import kr.snu.etlassistant.phase0.Dist
 import java.util.concurrent.TimeUnit
 
 /** 하루 한 번 새 버전 확인(알림 확인 워커와 별개). 실패하면 두 번까지 다시 시도하고 그 뒤에는 다음 날을 기다린다. */
 class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        if (!Dist.SELF_UPDATE) return Result.success()
         if (!UpdateStore(applicationContext).enabled) return Result.success()
         return when (UpdateChecker.check(applicationContext, notify = true)) {
             is UpdateChecker.Outcome.Failed -> if (runAttemptCount >= 2) Result.success() else Result.retry()
@@ -25,6 +27,7 @@ object UpdateScheduler {
 
     /** 설정에 맞춰 하루 한 번 확인을 예약하거나 취소한다(멱등: 이미 예약돼 있으면 그대로 둔다). */
     fun apply(context: Context) {
+        if (!Dist.SELF_UPDATE) return // Play 빌드: 확인 작업을 예약하지 않는다.
         val app = context.applicationContext
         val wm = WorkManager.getInstance(app)
         if (!UpdateStore(app).enabled) {

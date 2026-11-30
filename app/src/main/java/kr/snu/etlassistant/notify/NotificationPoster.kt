@@ -47,7 +47,10 @@ object NotificationPoster {
             nm.createNotificationChannel(NotificationChannel(Channel.BRIEF.id, "정기 브리핑", NotificationManager.IMPORTANCE_DEFAULT))
             nm.createNotificationChannel(NotificationChannel(Channel.CHANGE.id, "새 과제·마감 변경·성적", upgraded(nm, LEGACY_CHANGE)))
             nm.createNotificationChannel(NotificationChannel(Channel.CLASS.id, "수업 알림", NotificationManager.IMPORTANCE_HIGH))
-            nm.createNotificationChannel(NotificationChannel(Channel.UPDATE.id, "앱 업데이트", upgraded(nm, LEGACY_UPDATE)))
+            // Play 빌드에는 자체 업데이트 알림이 없어 채널도 만들지 않는다.
+            if (kr.snu.etlassistant.phase0.Dist.SELF_UPDATE) {
+                nm.createNotificationChannel(NotificationChannel(Channel.UPDATE.id, "앱 업데이트", upgraded(nm, LEGACY_UPDATE)))
+            }
             nm.createNotificationChannel(NotificationChannel(Channel.SUBMIT.id, "제출 확인", NotificationManager.IMPORTANCE_HIGH))
             // 정상 제출 확인은 소리·팝업 없이 알림창에만(LOW: DEFAULT는 소리가 난다).
             nm.createNotificationChannel(NotificationChannel(Channel.SUBMIT_OK.id, "정상 제출 확인", NotificationManager.IMPORTANCE_LOW))

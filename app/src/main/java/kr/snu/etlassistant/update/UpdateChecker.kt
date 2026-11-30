@@ -17,6 +17,7 @@ import kr.snu.etlassistant.notify.NotifyHistory
 import kr.snu.etlassistant.notify.NotifySchedule
 import kr.snu.etlassistant.notify.NotifySettingsStore
 import kr.snu.etlassistant.notify.Quiet
+import kr.snu.etlassistant.phase0.Dist
 import java.time.LocalTime
 import java.time.ZoneId
 import kr.snu.etlassistant.phase0.R
@@ -78,6 +79,8 @@ class UpdateStore(context: Context) {
  *
  * 보내는 것은 `GET api.github.com/repos/manig235/ETLAssistant/releases/latest` 하나뿐이다. 토큰·계정·기기 정보는 보내지 않고
  * User-Agent도 일반 이름이다. 리다이렉트는 따라가지 않는다. 받기를 누르면 APK 직접 링크를 열고 브라우저가 다운로드한다.
+ *
+ * Play 빌드([Dist.SELF_UPDATE] = false)에서는 확인·예약·알림이 모두 아무것도 하지 않는다(요청을 보내지 않는다).
  */
 object UpdateChecker {
     private const val USER_AGENT = "youngmin-android"
@@ -108,6 +111,7 @@ object UpdateChecker {
 
     /** 앱 시작(채팅 화면) 때: 켜져 있고 마지막 확인 후 6시간이 지났으면 뒤에서 확인하고 필요하면 알린다. */
     fun maybeCheckOnStart(context: Context) {
+        if (!Dist.SELF_UPDATE) return
         val app = context.applicationContext
         val store = UpdateStore(app)
         if (!store.enabled || !UpdateLogic.startupCheckDue(store.lastCheckMs, System.currentTimeMillis())) return
@@ -119,6 +123,7 @@ object UpdateChecker {
      * 동시에 두 번 돌면 뒤의 것은 확인하지 않고 저장된 결과를 돌려준다.
      */
     fun check(context: Context, notify: Boolean): Outcome {
+        if (!Dist.SELF_UPDATE) return Outcome.Failed("이 빌드는 스토어에서 업데이트해요")
         val app = context.applicationContext
         val store = UpdateStore(app)
         if (!running.compareAndSet(false, true)) {
@@ -199,6 +204,7 @@ object UpdateChecker {
     /** 업데이트 알림을 띄운다. 누르면 확인한 버전의 APK 직접 링크를 연다. @return 띄웠으면 true. */
     @SuppressLint("MissingPermission")
     fun post(context: Context, info: ReleaseInfo): Boolean = runCatching {
+        if (!Dist.SELF_UPDATE) return false
         val downloadUrl = info.downloadUrl ?: return false
         if (!UpdateLogic.isAllowedDownloadUrl(downloadUrl) || !NotificationPoster.canPost(context)) return false
         NotificationPoster.ensureChannels(context)

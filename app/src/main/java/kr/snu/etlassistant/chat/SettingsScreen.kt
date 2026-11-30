@@ -78,6 +78,7 @@ import kr.snu.etlassistant.codex.ModelInfo
 import kr.snu.etlassistant.codex.SessionEvent
 import kr.snu.etlassistant.codex.SessionState
 import kr.snu.etlassistant.notify.BatteryOpt
+import kr.snu.etlassistant.phase0.Dist
 import kr.snu.etlassistant.notify.NotifySettings
 import kr.snu.etlassistant.etl.WriteScope
 import kr.snu.etlassistant.etl.WriteMode
@@ -864,7 +865,7 @@ private fun NotifySection(s: SettingsState, a: SettingsActions) {
                 SoftButton("배터리 제한 풀기", onClick = a.requestBatteryExemption)
             }
             Spacer(Modifier.height(6.dp))
-            Caption(BatteryOpt.SAMSUNG_HINT)
+            Caption(BatteryOpt.CAPTION)
             if (s.powerSave) {
                 Spacer(Modifier.height(10.dp))
                 StatusBanner(BatteryOpt.POWER_SAVE_HINT, StatusTone.CAUTION)
@@ -991,7 +992,10 @@ private fun MiscSection(s: SettingsState, a: SettingsActions) {
             Spacer(Modifier.height(10.dp))
             ThemeModePicker(s.themeMode, a.setThemeMode)
             Spacer(Modifier.height(20.dp))
-            SwitchRow("업데이트 알림", "새 버전이 나오면 알려줘요(GitHub에 최신 버전만 물어봐요)", s.updateAlerts, onChange = a.setUpdateAlerts)
+            // Play 빌드는 스토어가 업데이트하므로 줄을 보이지 않는다.
+            if (Dist.SELF_UPDATE) {
+                SwitchRow("업데이트 알림", "새 버전이 나오면 알려줘요(GitHub에 최신 버전만 물어봐요)", s.updateAlerts, onChange = a.setUpdateAlerts)
+            }
             LinkRow("알림 기록", onClick = a.openHistory)
             LinkRow("시간표 · 보강/휴강", onClick = a.openTimetable)
             LinkRow("내 일정", onClick = a.openMyDeadlines)
@@ -1048,19 +1052,21 @@ private fun AboutSection(s: SettingsState, a: SettingsActions) {
             Spacer(Modifier.height(4.dp))
             LinkRow("개인정보 처리방침", onClick = a.openPrivacyPolicy)
             HyperLink("건의사항 · 오류 제보", onClickLabel = "제보 안내 열기") { feedbackOpen = true }
-            val newVersion = s.updateVersion
-            val canDownload = newVersion != null && s.updateUrl != null
-            HyperLink(
-                text = when {
-                    s.updateChecking -> "확인하는 중…"
-                    canDownload -> "새 버전 $newVersion 받기"
-                    else -> "업데이트 확인"
-                },
-                onClickLabel = if (canDownload) "업데이트 APK 받기" else "새 버전 확인",
-                enabled = !s.updateChecking,
-                onClick = if (canDownload) a.openUpdate else a.checkUpdate,
-            )
-            s.updateResult?.let { Caption(it) }
+            if (Dist.SELF_UPDATE) {
+                val newVersion = s.updateVersion
+                val canDownload = newVersion != null && s.updateUrl != null
+                HyperLink(
+                    text = when {
+                        s.updateChecking -> "확인하는 중…"
+                        canDownload -> "새 버전 $newVersion 받기"
+                        else -> "업데이트 확인"
+                    },
+                    onClickLabel = if (canDownload) "업데이트 APK 받기" else "새 버전 확인",
+                    enabled = !s.updateChecking,
+                    onClick = if (canDownload) a.openUpdate else a.checkUpdate,
+                )
+                s.updateResult?.let { Caption(it) }
+            }
         }
     }
 

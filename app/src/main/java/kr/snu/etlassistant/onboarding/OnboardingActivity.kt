@@ -62,7 +62,7 @@ class OnboardingActivity : AppCompatActivity(), CodexSession.Listener {
             requestNotifications = { requestNotifications() },
             requestBatteryExemption = {
                 BatteryOpt.request(this)
-                Toast.makeText(this, BatteryOpt.SAMSUNG_HINT, Toast.LENGTH_LONG).show()
+                Toast.makeText(this, BatteryOpt.REQUEST_HINT, Toast.LENGTH_LONG).show()
             },
             ensureSession = { CodexSession.ensureStarted() },
             retrySession = { CodexSession.restart() },

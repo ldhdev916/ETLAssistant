@@ -23,6 +23,7 @@ import com.wanted.android.wanted.design.theme.DesignSystemTheme
  */
 /** 이번에 업데이트 팝업이 뜰 차례인가(다른 자동 창이 겹치지 않게 미룬다). */
 fun updatePromptPending(context: android.content.Context): Boolean = runCatching {
+    if (!kr.snu.etlassistant.phase0.Dist.SELF_UPDATE) return false
     val store = UpdateStore(context)
     val latest = store.latest
     store.enabled && latest?.downloadUrl != null && UpdateLogic.shouldPrompt(
@@ -32,6 +33,7 @@ fun updatePromptPending(context: android.content.Context): Boolean = runCatching
 
 @Composable
 fun UpdatePrompt() {
+    if (!kr.snu.etlassistant.phase0.Dist.SELF_UPDATE) return
     val context = LocalContext.current
     val tick = UpdateChecker.checkedTick.value
     var snoozeTick by remember { mutableStateOf(0) }

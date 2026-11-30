@@ -590,7 +590,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         val problem = notifyProblem() ?: return updateBanner()
         if (problem == NotifyProblem.BatteryOptimized || problem == NotifyProblem.PowerSave) {
             BatteryOpt.request(this)
-            Toast.makeText(this, BatteryOpt.SAMSUNG_HINT, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, BatteryOpt.REQUEST_HINT, Toast.LENGTH_LONG).show()
             return
         }
         val needPermission = Build.VERSION.SDK_INT >= 33 &&

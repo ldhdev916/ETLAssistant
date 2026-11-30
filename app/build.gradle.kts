@@ -81,6 +81,26 @@ android {
         }
     }
 
+    // 배포 경로(2026-11-30). direct = GitHub APK 직접 배포(지금까지의 앱 그대로), play = Google Play.
+    // namespace·Kotlin 패키지는 같고 applicationId만 다르다. 코드는 phase0/Dist.kt의 상수로 갈린다.
+    flavorDimensions += "dist"
+    productFlavors {
+        create("direct") {
+            dimension = "dist"
+            isDefault = true
+            buildConfigField("boolean", "PLAY", "false")
+            // GitHub Release 확인·업데이트 알림·앱 안 업데이트 팝업(update/).
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+        }
+        create("play") {
+            dimension = "dist"
+            applicationId = "io.github.manig235.youngmini"
+            buildConfigField("boolean", "PLAY", "true")
+            // Play는 스토어 밖 자체 업데이트를 금지한다. 확인 요청·예약·알림·팝업·설정 줄이 모두 빠진다.
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+        }
+    }
+
     signingConfigs {
         if (releaseSigning != null) {
             create("release") {
@@ -112,6 +132,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -157,7 +178,9 @@ dependencies {
 
 // release 산출물을 만들 때 서명 키가 없으면 서명 안 된 APK를 만들지 않고 바로 멈춘다.
 gradle.taskGraph.whenReady {
-    val needsRelease = allTasks.any { it.project == project && it.name in setOf("packageRelease", "packageReleaseBundle", "signReleaseBundle") }
+    // flavor가 붙은 이름(packageDirectRelease, packagePlayReleaseBundle, signPlayReleaseBundle 등)을 모두 잡는다.
+    val releasePackaging = Regex("^(package|sign)[A-Za-z]*Release(Bundle)?$")
+    val needsRelease = allTasks.any { it.project == project && releasePackaging.matches(it.name) }
     if (needsRelease && releaseSigning == null) {
         throw GradleException(
             // 콘솔 인코딩에 따라 한글이 깨져 보여서 영어로 쓴다.

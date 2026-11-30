@@ -38,15 +38,15 @@ jobs:
   checks:
     name: Android ${{ matrix.check }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - check: tests-and-build
-            tasks: testDebugUnitTest assembleDebug
+            tasks: testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug assemblePlayDebug
           - check: lint
-            tasks: lintDebug
+            tasks: lintDirectDebug lintPlayDebug
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,7 +90,7 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace ${{ matrix.tasks }}
       - name: Check release shrinking without signing
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.check == 'tests-and-build'
-        run: ./gradlew --no-daemon --stacktrace :app:minifyReleaseWithR8
+        run: ./gradlew --no-daemon --stacktrace :app:minifyDirectReleaseWithR8 :app:minifyPlayReleaseWithR8
       - name: Save reports
         if: always()
         uses: actions/upload-artifact@v7

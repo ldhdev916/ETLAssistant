@@ -121,7 +121,7 @@ class SettingsActivity : AppCompatActivity(), CodexSession.Listener {
             },
             requestBatteryExemption = {
                 BatteryOpt.request(this)
-                toast(BatteryOpt.SAMSUNG_HINT, long = true)
+                toast(BatteryOpt.REQUEST_HINT, long = true)
             },
             checkNow = { requestManualRun { NotifyScheduler.checkNow(this) } },
             briefNow = { requestManualRun { NotifyScheduler.briefNow(this) } },
@@ -150,7 +150,7 @@ class SettingsActivity : AppCompatActivity(), CodexSession.Listener {
                 state.studyLookup = v
             },
             setUpdateAlerts = { v ->
-                updateStore.enabled = v
+                if (kr.snu.etlassistant.phase0.Dist.SELF_UPDATE) updateStore.enabled = v
                 state.updateAlerts = v
                 UpdateScheduler.apply(this)
             },
@@ -161,7 +161,7 @@ class SettingsActivity : AppCompatActivity(), CodexSession.Listener {
             },
             openUpdate = {
                 val url = state.updateUrl
-                if (url != null && UpdateLogic.isAllowedDownloadUrl(url)) {
+                if (kr.snu.etlassistant.phase0.Dist.SELF_UPDATE && url != null && UpdateLogic.isAllowedDownloadUrl(url)) {
                     if (runCatching { startActivity(LearningXOpenActivity.intent(this, url)) }.isFailure) {
                         toast("링크를 열 앱이 없어요: $url", long = true)
                     }
@@ -258,6 +258,7 @@ class SettingsActivity : AppCompatActivity(), CodexSession.Listener {
 
     /** 저장된 최신 Release가 지금 버전보다 새것일 때만 "새 버전" 링크를 보인다(이미 업데이트했으면 사라진다). */
     private fun refreshUpdate() {
+        if (!kr.snu.etlassistant.phase0.Dist.SELF_UPDATE) return
         state.updateAlerts = updateStore.enabled
         val latest = updateStore.latest?.takeIf { UpdateLogic.isNewer(it.tag, UpdateChecker.currentVersion(this)) }
         state.updateVersion = latest?.version
@@ -266,7 +267,7 @@ class SettingsActivity : AppCompatActivity(), CodexSession.Listener {
 
     /** "업데이트 확인": 사용자가 직접 누른 것이라 알림 설정이 꺼져 있어도 확인하고, 알림 대신 화면에 결과를 보인다. */
     private fun checkUpdate() {
-        if (state.updateChecking) return
+        if (!kr.snu.etlassistant.phase0.Dist.SELF_UPDATE || state.updateChecking) return
         state.updateChecking = true
         state.updateResult = null
         val app = applicationContext

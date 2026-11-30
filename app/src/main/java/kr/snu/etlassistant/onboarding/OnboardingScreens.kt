@@ -633,11 +633,11 @@ private fun NotifyStep(vm: OnboardingViewModel, a: OnboardingActions) {
                 Text("앱을 닫아도 알림이 오게 하기", style = t.body1Bold, color = c.foregroundNeutralPrimary)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "배터리 최적화가 켜져 있으면 앱을 닫아 둘 때 확인이 늦거나 끊길 수 있어요. 다음 창에서 '허용'을 눌러 주세요.",
+                    "배터리 최적화가 켜져 있으면 앱을 닫아 둘 때 확인이 늦거나 끊길 수 있어요. " + BatteryOpt.NEXT_STEP,
                     style = t.body2Regular, color = c.foregroundNeutralSecondary,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(BatteryOpt.SAMSUNG_HINT, style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+                Text(BatteryOpt.CAPTION, style = t.caption1Regular, color = c.foregroundNeutralTertiary)
                 Spacer(Modifier.height(12.dp))
                 SecondaryButton("배터리 제한 풀기") { a.requestBatteryExemption() }
             }

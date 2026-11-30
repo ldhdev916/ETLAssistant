@@ -9,7 +9,7 @@ import java.nio.file.Files
 
 /**
  * 실제 MIT Learn API·ocw.mit.edu로 확인하는 시험. 평소에는 건너뛰고 `STUDY_LIVE=1`일 때만 돈다
- * (`STUDY_LIVE=1 ./gradlew testDebugUnitTest --tests '*StudyLiveTest'`).
+ * (`STUDY_LIVE=1 ./gradlew testDirectDebugUnitTest --tests '*StudyLiveTest'`).
  */
 class StudyLiveTest {
     private val live = System.getenv("STUDY_LIVE") == "1"

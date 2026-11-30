@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 직접 배포(GitHub APK) 빌드 전용. Play 빌드에는 합쳐지지 않는다. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 배터리 최적화 예외 요청(앱을 닫아도 알림 확인이 제때 돌도록). Play 정책 제한 대상이라 Play 빌드에서는 뺀다(notify/BatteryOpt). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+</manifest>
