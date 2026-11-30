@@ -134,6 +134,8 @@ class SettingsState {
     var courseAlertsSummary by mutableStateOf("")
     /** 캘린더로 내보내기 요약(예: "꺼짐", "이 폰의 \"영민이\" 캘린더로 내보내는 중"). */
     var calendarSummary by mutableStateOf("")
+    /** 설정 → 학식 알림 요약(2026-11-30). */
+    var mealSummary by mutableStateOf("")
 
     /** 업데이트 알림(GitHub Release 확인) 켬/끔. */
     var updateAlerts by mutableStateOf(true)
@@ -231,6 +233,8 @@ fun SettingsRoot(s: SettingsState, a: SettingsActions) {
                 NotifySection(s, a)
                 Spacer(Modifier.height(32.dp))
                 CalendarSection(s, a)
+                Spacer(Modifier.height(32.dp))
+                MealSection(s)
                 Spacer(Modifier.height(32.dp))
                 WritePermissionsSection()
                 Spacer(Modifier.height(32.dp))
@@ -885,6 +889,21 @@ private fun CalendarSection(s: SettingsState, a: SettingsActions) {
         SettingsCard {
             LinkRow("캘린더 연동", onClick = a.openCalendarExport, desc = s.calendarSummary.ifBlank { "꺼짐" })
             Caption("과제·내 마감·시험을 삼성·구글 캘린더에 자동으로 넣고, 내 캘린더 일정을 내 일정과 브리핑에 함께 보여 줘요.")
+        }
+    }
+}
+
+// ---- 학식 알림 -------------------------------------------------------------------
+
+@Composable
+private fun MealSection(s: SettingsState) {
+    val context = LocalContext.current
+    val summary = s.mealSummary.ifBlank { "꺼짐" }
+    Section("학식") {
+        SettingsCard {
+            LinkRow("학식 알림", onClick = { context.startActivity(android.content.Intent(context, kr.snu.etlassistant.meal.MealSettingsActivity::class.java)) }, desc = summary)
+            LinkRow("오늘 메뉴 보기", onClick = { context.startActivity(android.content.Intent(context, kr.snu.etlassistant.meal.MealActivity::class.java)) })
+            Caption("자주 가는 식당의 메뉴를 끼니 시각에 알려 줘요. 메뉴는 서울대 생협 사이트에서 받아요(보내는 것은 날짜뿐이에요).")
         }
     }
 }

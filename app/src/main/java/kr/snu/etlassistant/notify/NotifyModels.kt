@@ -86,6 +86,8 @@ enum class Channel(val id: String) {
     SUBMIT_OK("submit_ok"),
     /** 새 강의자료(2026-11-23). 급하지 않고 한 번에 여러 과목이 올 수 있어 팝업 없이 알림창에만(DEFAULT). */
     NEW_FILES("new_files"),
+    /** 학식 메뉴(2026-11-30). 끼니마다 하나, 팝업 없이 알림창에만(DEFAULT). */
+    MEAL("meal"),
 }
 
 /**
@@ -117,6 +119,9 @@ data class Notice(
      */
     val agenda: Boolean = false,
     val mineItemId: Long? = null,
+    /** 학식 알림(2026-11-30): 본문을 누르면 채팅 위에 학식 화면을 그 날짜(YYYY-MM-DD)·끼니(breakfast/lunch/dinner)로 연다. */
+    val mealDate: String? = null,
+    val mealKey: String? = null,
 )
 
 /**

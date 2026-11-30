@@ -16,7 +16,7 @@ import androidx.core.content.ContextCompat
 import kr.snu.etlassistant.phase0.R
 
 /** 알림 본문을 눌렀을 때 갈 곳. */
-enum class NoticeTap { CHAT_PREFILL, ETL, AGENDA, CHAT }
+enum class NoticeTap { CHAT_PREFILL, ETL, AGENDA, MEAL, CHAT }
 
 object NoticeRouting {
     /**
@@ -27,6 +27,7 @@ object NoticeRouting {
         n.prefill != null && n.prefillAction == null -> NoticeTap.CHAT_PREFILL
         NoticeText.safeUrl(n.url) != null -> NoticeTap.ETL
         n.agenda -> NoticeTap.AGENDA
+        n.mealDate != null -> NoticeTap.MEAL
         else -> NoticeTap.CHAT
     }
 }
@@ -52,6 +53,8 @@ object NotificationPoster {
             nm.createNotificationChannel(NotificationChannel(Channel.SUBMIT_OK.id, "정상 제출 확인", NotificationManager.IMPORTANCE_LOW))
             // 새 강의자료는 급하지 않고 한 번에 여러 과목이 올 수 있어 팝업 없이 알림창에만 둔다.
             nm.createNotificationChannel(NotificationChannel(Channel.NEW_FILES.id, "새 강의자료", NotificationManager.IMPORTANCE_DEFAULT))
+            // 학식 메뉴는 끼니마다 오는 일상 알림이라 팝업 없이 알림창에만 둔다.
+            nm.createNotificationChannel(NotificationChannel(Channel.MEAL.id, "학식 메뉴", NotificationManager.IMPORTANCE_DEFAULT))
             nm.deleteNotificationChannel(LEGACY_ANNOUNCEMENT)
             nm.deleteNotificationChannel(LEGACY_CHANGE)
             nm.deleteNotificationChannel(LEGACY_UPDATE)
@@ -74,6 +77,18 @@ object NotificationPoster {
             .setData(Uri.parse("youngmin-notice://agenda/$id"))
             .apply { if (mineItemId != null) putExtra(EXTRA_DEADLINE_ID, mineItemId) }
         return PendingIntent.getActivities(context, id xor AGENDA_REQUEST_SALT, arrayOf(chatOpen(context, null), agenda), flags)
+    }
+
+    private const val MEAL_REQUEST_SALT = 0x3c71a9
+    private const val MEAL_ACTIVITY = "kr.snu.etlassistant.meal.MealActivity"
+
+    /** 학식 화면을 채팅 위에 연다(뒤로 가면 채팅). 엑스트라 이름은 MealActivity.EXTRA_DATE/EXTRA_MEAL과 같다. */
+    private fun mealOpen(context: Context, id: Int, date: String, meal: String?, flags: Int): PendingIntent {
+        val open = Intent().setClassName(context, MEAL_ACTIVITY)
+            .setData(Uri.parse("youngmin-notice://meal/$id"))
+            .putExtra("meal_date", date)
+            .apply { if (meal != null) putExtra("meal_key", meal) }
+        return PendingIntent.getActivities(context, id xor MEAL_REQUEST_SALT, arrayOf(chatOpen(context, null), open), flags)
     }
 
     private fun chatOpen(context: Context, prefill: String?): Intent =
@@ -121,6 +136,7 @@ object NotificationPoster {
                 NoticeTap.CHAT_PREFILL, NoticeTap.CHAT -> chatIntent
                 NoticeTap.ETL -> etlIntent ?: chatIntent
                 NoticeTap.AGENDA -> agendaOpen(context, id, notice.mineItemId, flags)
+                NoticeTap.MEAL -> mealOpen(context, id, notice.mealDate!!, notice.mealKey, flags)
             }
 
             val b = NotificationCompat.Builder(context, notice.channel.id)
@@ -132,7 +148,7 @@ object NotificationPoster {
                 .setCategory(if (notice.channel == Channel.DEADLINE) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_EVENT)
                 .setPriority(when (notice.channel) {
                     Channel.SUBMIT_OK -> NotificationCompat.PRIORITY_LOW
-                    Channel.BRIEF, Channel.NEW_FILES -> NotificationCompat.PRIORITY_DEFAULT
+                    Channel.BRIEF, Channel.NEW_FILES, Channel.MEAL -> NotificationCompat.PRIORITY_DEFAULT
                     else -> NotificationCompat.PRIORITY_HIGH
                 })
 

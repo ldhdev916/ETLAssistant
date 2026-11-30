@@ -85,6 +85,10 @@
         <receiver
             android:name="kr.snu.etlassistant.notify.DeadlineAlarmReceiver"
             android:exported="false" />
+        <!-- 학식 메뉴 끼니 알람(meal/MealAlarm): 받아 둔 메뉴로만 알림을 게시한다. -->
+        <receiver
+            android:name="kr.snu.etlassistant.meal.MealAlarmReceiver"
+            android:exported="false" />
 
         <!-- 시스템 방송만 받는다(exported=false여도 시스템이 보내는 방송은 온다). -->
         <receiver
@@ -178,6 +182,14 @@
 
         <activity
             android:name="kr.snu.etlassistant.chat.CourseAlertsActivity"
+            android:exported="false" />
+
+        <!-- 학식 메뉴 화면·학식 알림 설정(meal/). -->
+        <activity
+            android:name="kr.snu.etlassistant.meal.MealActivity"
+            android:exported="false" />
+        <activity
+            android:name="kr.snu.etlassistant.meal.MealSettingsActivity"
             android:exported="false" />
 
         <activity

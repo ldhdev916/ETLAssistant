@@ -168,11 +168,13 @@ class EtlTools(private val context: Context, private val tokenStore: TokenStore)
         .put(kr.snu.etlassistant.pdf.MakePdfTool.spec(untrusted))
         // 시험 자료 만들기용 공개 기출 자료(허용 목록 사이트, 읽기 전용, study/StudyTools.kt)
         .also { a -> kr.snu.etlassistant.study.StudyTools.specs().forEach { a.put(it) } }
+        // 서울대 생협 학식 메뉴(읽기 전용, 외부 예외 셋, meal/MealToolLogic.kt)
+        .put(kr.snu.etlassistant.meal.MealToolLogic.spec())
 
     override fun call(name: String, args: JSONObject): ToolResult {
         val known = setOf("etl_digest", "etl_courses", "etl_assignments", "etl_assignment", "etl_search_files", "etl_download", "etl_read_file", "etl_render_pages", WorkspaceImage.NAME, "etl_verify_submission", "etl_get", "my_deadlines", "etl_announcements", "etl_grades", "etl_files", "etl_boards", "etl_board_posts", "etl_board_post", "etl_timetable", "etl_syllabus",
             "my_deadline_add", "my_deadline_update", "my_deadline_delete", "timetable_change_add", "timetable_change_delete",
-            kr.snu.etlassistant.pdf.MakePdfTool.NAME) + kr.snu.etlassistant.study.StudyTools.NAMES + ScoreStatsTools.NAMES
+            kr.snu.etlassistant.pdf.MakePdfTool.NAME) + kr.snu.etlassistant.study.StudyTools.NAMES + ScoreStatsTools.NAMES + kr.snu.etlassistant.meal.MealToolLogic.NAME
         if (name !in known && name !in calendar.names) throw UnknownToolException(name)
         if (name == WorkspaceImage.NAME) return WorkspaceImage.view(workspace, args.optString("path", ""))
         val secrets = listOfNotNull(tokenStore.load())
@@ -207,6 +209,7 @@ class EtlTools(private val context: Context, private val tokenStore: TokenStore)
                 kr.snu.etlassistant.pdf.MakePdfTool.NAME -> kr.snu.etlassistant.pdf.MakePdfTool(context, workspace).call(args)
                 in ScoreStatsTools.NAMES -> ScoreStatsTools(context).call(name, args)
                 in kr.snu.etlassistant.study.StudyTools.NAMES -> kr.snu.etlassistant.study.StudyTools(context, workspace).call(name, args)
+                kr.snu.etlassistant.meal.MealToolLogic.NAME -> kr.snu.etlassistant.meal.MealTools.call(context, args)
                 "etl_boards" -> board().boards(id(args, "course_id"))
                 "etl_board_posts" -> board().posts(id(args, "course_id"), id(args, "board_id"), args.optInt("page", 1), args.optString("keyword", ""))
                 "etl_board_post" -> board().post(id(args, "course_id"), id(args, "board_id"), id(args, "post_id"))

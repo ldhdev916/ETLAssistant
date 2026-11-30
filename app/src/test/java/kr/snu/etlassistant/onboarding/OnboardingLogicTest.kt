@@ -11,7 +11,9 @@ import kotlin.random.Random
 class OnboardingLogicTest {
 
     @Test fun stepsAreOrderedAndNavigationClamps() {
-        assertEquals(listOf(Step.WELCOME, Step.TOKEN, Step.LOGIN, Step.NOTIFY, Step.DONE), OnboardingLogic.steps)
+        assertEquals(listOf(Step.WELCOME, Step.TOKEN, Step.LOGIN, Step.NOTIFY, Step.MEAL, Step.DONE), OnboardingLogic.steps)
+        assertEquals(Step.MEAL, OnboardingLogic.next(Step.NOTIFY))
+        assertEquals(Step.NOTIFY, OnboardingLogic.previous(Step.MEAL))
         assertEquals(Step.TOKEN, OnboardingLogic.next(Step.WELCOME))
         assertEquals(Step.DONE, OnboardingLogic.next(Step.DONE))        // 끝에서 더 가지 않는다
         assertEquals(Step.WELCOME, OnboardingLogic.previous(Step.WELCOME))
@@ -44,7 +46,7 @@ class OnboardingLogicTest {
     @Test fun onlyTokenStepBlocksContinue() {
         assertFalse(OnboardingLogic.canContinue(Step.TOKEN, tokenSaved = false))
         assertTrue(OnboardingLogic.canContinue(Step.TOKEN, tokenSaved = true))
-        for (s in listOf(Step.WELCOME, Step.LOGIN, Step.NOTIFY, Step.DONE)) assertTrue(OnboardingLogic.canContinue(s, false))
+        for (s in listOf(Step.WELCOME, Step.LOGIN, Step.NOTIFY, Step.MEAL, Step.DONE)) assertTrue(OnboardingLogic.canContinue(s, false))
     }
 
     @Test fun displayNameDropsStudentNumber() {

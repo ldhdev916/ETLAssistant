@@ -18,6 +18,7 @@ class SystemEventReceiver : BroadcastReceiver() {
         val timeChanged = intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED
         runCatching { NotifyScheduler.apply(context, forceBriefs = timeChanged) }
         runCatching { kr.snu.etlassistant.update.UpdateScheduler.apply(context) }
+        runCatching { kr.snu.etlassistant.meal.MealScheduler.apply(context) }
         runCatching { kr.snu.etlassistant.widget.HomeWidgets.schedule(context) }
         runCatching { kr.snu.etlassistant.widget.HomeWidgets.dataChanged(context) }
         runCatching { kr.snu.etlassistant.phase0.CodexRunner.log.line("[notify] 예약 되살림: ${intent.action?.substringAfterLast('.')}") }

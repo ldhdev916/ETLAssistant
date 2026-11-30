@@ -126,6 +126,7 @@ fun OnboardingRoot(vm: OnboardingViewModel, a: OnboardingActions) {
                     Step.TOKEN -> TokenStep(vm, a)
                     Step.LOGIN -> LoginStep(vm, a)
                     Step.NOTIFY -> NotifyStep(vm, a)
+                    Step.MEAL -> MealStep(vm)
                     Step.DONE -> DoneStep(a)
                 }
             }
@@ -717,7 +718,40 @@ private fun SwitchRow(title: String, desc: String, checked: Boolean, onChange: (
     }
 }
 
-// ---- 5. 완료 --------------------------------------------------------------------
+// ---- 5. 학식 알림 ------------------------------------------------------------------
+
+@Composable
+private fun MealStep(vm: OnboardingViewModel) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    val s = vm.meal
+    StepFrame(
+        title = "자주 가는 식당을 골라 볼까요?",
+        subtitle = kr.snu.etlassistant.meal.MEAL_PICK_DESC,
+        bottom = {
+            PrimaryButton("다음", enabled = s.restaurants.isNotEmpty()) {
+                vm.applyMealChoices(skip = false)
+                vm.goNext()
+            }
+            WantedTextButton(text = "건너뛰기", modifier = Modifier.fillMaxWidth(), onClick = {
+                vm.applyMealChoices(skip = true)
+                vm.goNext()
+            })
+        },
+    ) {
+        kr.snu.etlassistant.meal.MealRestaurantPicker(s.restaurants, onToggle = { id ->
+            vm.meal = s.copy(restaurants = kr.snu.etlassistant.meal.toggleRestaurant(s.restaurants, id))
+        })
+        Spacer(Modifier.height(24.dp))
+        Text("알림 받을 끼니", style = t.body1Bold, color = c.foregroundNeutralPrimary)
+        Spacer(Modifier.height(4.dp))
+        Text("메뉴가 없는 날(휴무·방학)은 알리지 않아요. 시각은 설정 → 학식 알림에서 바꿀 수 있어요.", style = t.body2Regular, color = c.foregroundNeutralSecondary)
+        Spacer(Modifier.height(10.dp))
+        kr.snu.etlassistant.meal.MealTimeChips(s) { m -> vm.meal = s.copy(enabled = s.enabled + (m to !s.isOn(m))) }
+    }
+}
+
+// ---- 6. 완료 --------------------------------------------------------------------
 
 @Composable
 private fun DoneStep(a: OnboardingActions) {

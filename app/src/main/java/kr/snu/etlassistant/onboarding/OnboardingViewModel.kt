@@ -62,6 +62,20 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     /** 마감 알림 시점(안내에서는 보여 주기만 하고, 바꾸는 것은 설정 화면에서). */
     val deadlineWindows: List<Int> = NotifySettingsStore(app).load().deadlineWindowsMinutes
 
+    // ---- 학식 알림(2026-11-30) ----
+    /** 저장된 설정(안내를 다시 보는 경우 그대로 보인다). 처음이면 기본값: 식당 없음, 점심·저녁 켬. */
+    var meal by mutableStateOf(kr.snu.etlassistant.meal.MealSettingsStore(app).load())
+
+    /** "다음": 고른 식당으로 켠다. [skip]("건너뛰기")이면 끈 것으로 저장해 채팅 화면에서 다시 묻지 않는다(설정에서 켤 수 있음). */
+    fun applyMealChoices(skip: Boolean) {
+        val app = getApplication<Application>()
+        val next = if (skip || meal.restaurants.isEmpty()) meal.copy(decision = kr.snu.etlassistant.meal.MealDecision.DECLINED)
+            else meal.copy(decision = kr.snu.etlassistant.meal.MealDecision.ON)
+        meal = next
+        kr.snu.etlassistant.meal.MealSettingsStore(app).save(next)
+        if (next.active) kr.snu.etlassistant.meal.MealScheduler.refreshSoon(app)
+    }
+
     val tokenSaved: Boolean get() = tokenState is TokenState.Saved
 
     /** 이미 저장된 토큰이 있는가(안내를 다시 보는 기존 사용자). */

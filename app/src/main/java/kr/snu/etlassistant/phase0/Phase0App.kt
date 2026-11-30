@@ -19,6 +19,7 @@ class Phase0App : Application() {
         }, "secure-auth-migration").apply { isDaemon = true }.start()
         kr.snu.etlassistant.codex.CodexSession.init(this)
         kr.snu.etlassistant.notify.NotifyScheduler.apply(this)
+        runCatching { kr.snu.etlassistant.meal.MealScheduler.apply(this) } // 학식 알림(켜져 있을 때만)
         kr.snu.etlassistant.files.WorkFileCleanup.schedule(this)
         Thread({ runCatching { kr.snu.etlassistant.files.WorkFileCleanup.run(this) } }, "private-file-cleanup").apply { isDaemon = true }.start()
         kr.snu.etlassistant.calendar.CalendarWatch.apply(this) // 캘린더가 바뀌면 곧바로 맞춘다(켜져 있을 때만)

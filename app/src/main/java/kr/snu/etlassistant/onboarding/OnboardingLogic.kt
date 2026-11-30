@@ -7,7 +7,8 @@ import java.time.LocalDate
 import kotlin.random.Random
 
 /** 첫 실행 안내의 단계. */
-enum class Step { WELCOME, TOKEN, LOGIN, NOTIFY, DONE }
+/** MEAL(2026-11-30): 알림 뒤 학식 알림(자주 가는 식당 고르기, 건너뛰기 가능). */
+enum class Step { WELCOME, TOKEN, LOGIN, NOTIFY, MEAL, DONE }
 
 /** 안드로이드 API에 의존하지 않는 안내 흐름 규칙(JVM 단위 테스트 대상). */
 object OnboardingLogic {
