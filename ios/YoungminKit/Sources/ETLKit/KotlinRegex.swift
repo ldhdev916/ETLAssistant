@@ -36,14 +36,24 @@ public struct KRegex: @unchecked Sendable {
         public var groupValues: [String] { groups.map { $0 ?? "" } }
     }
 
-    private func match(from r: NSTextCheckingResult, in s: String) -> Match {
+    /// NSRange → 유니코드 스칼라 경계의 String 범위. `Range(_:in:)`은 글자(grapheme) 경계가 아니면 nil이다:
+    /// 일치가 결합 문자(U+0301)·Prepend 문자(U+0600) 같은 것 바로 옆에서 시작하거나 끝나면 그렇다.
+    /// 신뢰할 수 없는 eTL 글에서 그런 nil을 강제로 풀면 앱이 꺼지므로 스칼라 경계로 바꾼다(ICU 일치는 늘 스칼라 경계다).
+    static func scalarRange(_ nr: NSRange, in s: String) -> Range<String.Index>? {
+        guard nr.location != NSNotFound, nr.length >= 0 else { return nil }
+        let u = s.utf16
+        guard let lo = u.index(u.startIndex, offsetBy: nr.location, limitedBy: u.endIndex),
+              let hi = u.index(lo, offsetBy: nr.length, limitedBy: u.endIndex) else { return nil }
+        return lo..<hi
+    }
+
+    private func match(from r: NSTextCheckingResult, in s: String) -> Match? {
+        guard let whole = KRegex.scalarRange(r.range, in: s) else { return nil }
         var groups: [String?] = []
         for i in 0..<r.numberOfRanges {
-            let nr = r.range(at: i)
-            if nr.location == NSNotFound { groups.append(nil); continue }
-            groups.append(Range(nr, in: s).map { String(s[$0]) })
+            groups.append(KRegex.scalarRange(r.range(at: i), in: s).map { String(s[$0]) })
         }
-        return Match(groups: groups, range: Range(r.range, in: s)!)
+        return Match(groups: groups, range: whole)
     }
 
     public func containsMatchIn(_ s: String) -> Bool {
@@ -56,7 +66,14 @@ public struct KRegex: @unchecked Sendable {
     }
 
     public func findAll(_ s: String) -> [Match] {
-        regex.matches(in: s, range: NSRange(s.startIndex..., in: s)).map { match(from: $0, in: s) }
+        regex.matches(in: s, range: NSRange(s.startIndex..., in: s)).compactMap { match(from: $0, in: s) }
+    }
+
+    /// 일치를 하나씩 넘긴다. [findAll]과 달리 일치를 모두 모아 두지 않아 큰 입력(압축을 푼 문서 XML)에서 메모리를 아낀다.
+    public func forEachMatch(_ s: String, _ body: (Match) -> Void) {
+        regex.enumerateMatches(in: s, options: [], range: NSRange(s.startIndex..., in: s)) { r, _, _ in
+            if let r, let m = self.match(from: r, in: s) { body(m) }
+        }
     }
 
     /// 전체가 일치하는가(Kotlin `matches`).
@@ -77,7 +94,7 @@ public struct KRegex: @unchecked Sendable {
         var out = ""
         var last = s.startIndex
         for r in ms {
-            let m = match(from: r, in: s)
+            guard let m = match(from: r, in: s), m.range.lowerBound >= last else { continue }
             out += s[last..<m.range.lowerBound]
             out += transform(m)
             last = m.range.upperBound
@@ -93,7 +110,7 @@ public struct KRegex: @unchecked Sendable {
         var out: [String] = []
         var last = s.startIndex
         for r in ms {
-            guard let range = Range(r.range, in: s) else { continue }
+            guard let range = KRegex.scalarRange(r.range, in: s), range.lowerBound >= last else { continue }
             if range.isEmpty && range.lowerBound == s.startIndex { continue }
             out.append(String(s[last..<range.lowerBound]))
             last = range.upperBound
