@@ -370,3 +370,26 @@ AI 없이 앱 코드(WorkManager)만으로 마감·공지를 알린다. 코드�
 **테스트.** `GradeSheetTest`(제목 행·요약 행·결시, 사분위, 가려진 학번 일치/여럿/이름으로 좁히기/고르기, 못 찾음, 동점, 애매한 파일 거절, CSV UTF-8·CP949, xlsx 빈 칸 열 위치, 저장 왕복), `ScoreSummaryTest`, `WritePolicyTest`(성적 통계 바로, 기본값), desktop `ScoreWriteTest`. 모든 성적 데이터는 테스트에서 만든 가짜 값.
 
 **기기 확인 전.** 서울대 eTL `users/self`가 `sis_user_id`·`login_id`를 주는지, 공지 목록 응답의 `attachments`, 실제 성적 파일 모양(병합 셀·여러 시트·가림 방식), 게시판 첨부 메타 경로, 칩·확인 창 레이아웃.
+
+## 2026-11-30: 나와 관계없는 eTL 과제 숨기기
+
+사용자 보고: 시험 점수를 알려 주려고 만든 과제, 재수강생 전용처럼 나한테 해당되지 않는 과제가 내 일정·알림에 계속 뜬다. 사용자 결정은 "임의 판단으로 없애지 말자, 위양성이 최악" — **자동 규칙 없이 사용자가 고른 과제만** 숨긴다.
+
+**저장.** 공용 `etl/HiddenAssignments.kt`(Android·Windows 백엔드가 함께 컴파일, iOS `NotifyKit/HiddenAssignments.swift`). 키는 `과목 ID:과제 ID`, 이름·과목·마감·숨긴 시각은 목록 표시용 기록이다. Android prefs `hidden_assignments`(`HiddenAssignmentStore`), iOS는 `course_filter` 네임스페이스의 `hidden_assignments` 키, Windows는 `agenda.json`의 `hiddenAssignments`. 기기 안에만 있고 eTL에는 아무것도 보내지 않는다. 과제가 eTL에서 사라져도 기록은 남기고 목록에는 지금 받아 둔 과제만 보인다. eTL 연결 해제는 과목별 알림 설정처럼 지우지 않는다.
+
+**적용.** `CourseFilterStore.load()`가 숨긴 과제를 `CourseFilter.hiddenItems`로 붙여, 과목 숨기기를 쓰던 곳이 그대로 함께 거른다.
+- `visible`/`visibleAssignments`(`hides`): 내 일정(요약·7일·그 이후·누락), 브리핑, 일정 위젯.
+- `alertable`/`mutedPart`(`silences`): 마감 알림·제시간 알람(`CourseMute.plan`). 숨긴 과제의 알림 시점 키는 `silentKeys`로 기록돼 숨김을 풀어도 지난 알림이 몰려오지 않는다.
+- 캘린더 넣기·.ics(`CalendarLogic.desired`/`ics`의 `hides`): 이미 넣은 일정은 원본이 사라진 것처럼 지우고 매핑에서 빼므로(묘비 아님) 숨김을 풀면 다시 넣는다. 사용자가 캘린더에서 지운 일정의 묘비 규칙은 그대로.
+- `AssignmentWatch.diff(hiddenItem)`: 새 과제·마감 변경은 알리지 않고 기록만 갱신. 성적·성적 통계·제출 직후 점검은 그대로 알린다(점수 확인용 과제를 숨겨도 성적은 봐야 한다). 성적 통계 화면도 그대로.
+- 비서 도구: `etl_assignments`(기간·`status` 모두)·`etl_digest`의 `upcoming`/`missing`에서 빼고 `hidden_count`·`hidden_note`, `include_hidden=true`면 `hidden: true`로 함께. `count`·`submitted_count`를 남은 행으로 맞춘다. `etl_get` 원본은 바꾸지 않는다. AGENTS.md에 "마감 질문에 숨긴 과제를 다시 꺼내지 않는다" 한 줄.
+
+**화면.**
+- Android 내 일정: eTL 과제 줄에 ⋮ 메뉴(길게 누르기도, 접근성 사용자 동작 "나와 관계없는 과제로 숨기기") → 아래 "숨겼어요 · 되돌리기" 막대(6초). 맨 아래 "숨긴 과제 N개" → 목록 창(과목·제목·마감, "다시 보이기").
+- 알림: 단일 과제 마감 임박·새 과제·마감 변경 알림에 "숨기기"(Android `HideAssignmentReceiver`, exported=false, 알림을 지우고 토스트; iOS `ym.hide` 버튼은 앱을 앞으로 띄우지 않고 처리, 받아 둔 과제로 이름을 채움). 묶음 알림·내 마감·위젯에는 없다.
+- iOS 내 일정: ⋯ 메뉴·길게 누르기(컨텍스트 메뉴)·접근성 동작, 되돌리기 막대, "숨긴 과제 N개" 시트.
+- Windows: 일정·알림 창의 eTL 과제 줄 "숨기기" → 되돌리기, "숨긴 과제 N개" 펼치기 → "다시 보이기". 홈의 7일 마감·브리핑·마감/새 과제/변경 알림에서도 빠진다. OS 알림에는 숨기기 버튼이 없다.
+
+**테스트.** Android `notify/HiddenAssignmentsTest`(목록·마감 알림·silentKeys, 알림 버튼 대상, Watch, 캘린더·.ics), `etl/HiddenAssignmentsTest`(도구 결과, desktop도 실행), desktop `HiddenAssignmentsAgendaTest`·Playwright "hidden one by one", iOS `HiddenAssignmentsTests`.
+
+**기기 확인 전.** 알림의 "숨기기" 버튼(Android 토스트·알림 지우기, iOS 뒤에서 처리), 내 일정 ⋮ 메뉴·되돌리기 막대 배치, 캘린더에서 숨긴 과제 일정이 지워지고 다시 들어오는지.

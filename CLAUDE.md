@@ -156,6 +156,13 @@ Android 12+에서 사용자가 설정 → 알림 → "정확한 알림 허용"�
 상단은 24시간 내 미완료 마감 요약(가까운 최대 3개, 전체 개수), 아래는 오늘~6일 뒤의 "앞으로 7일" 전체 목록(날짜 범위 표시, 오늘·내일 포함), 그 아래는 "그 이후 마감"이다.
 요약에 나온 항목도 전체 목록에 남기며, 지난 미완료 마감은 요약의 개수·펼치기로 확인한다. 수업은 시간표 화면으로 분리했고 상단에 시간표 바로가기를 둔다. 화면이 보일 때 30초마다 시각·날짜 구간을 갱신한다.
 eTL 과제는 알림 확인·브리핑 때 `SnapshotCache`에 저장한 결과를 바로 보여 주고, 없거나 3시간보다 오래됐으면 화면에서 뒤로 새로 받는다. 필터 칩(전체/과제/내 마감), 제출·완료 숨기기(기본).
+**나와 관계없는 과제 숨기기(2026-11-30, 사용자 요청)**: 점수 공개용 과제·재수강생 전용 과제처럼 나와 관계없는 eTL 과제를 **사용자가 하나씩** 숨긴다. 자동으로 거르지 않는다(submission_types·제목 판단 금지, 사용자 결정 "위양성이 최악").
+저장은 기기 안 과목 ID+과제 ID(공용 `etl/HiddenAssignments.kt`, Android `notify/HiddenAssignmentStore` prefs `hidden_assignments`, iOS `CourseFilterStore`의 `hidden_assignments` 키, Windows `agenda.json`). eTL에는 보내지 않는다.
+`CourseFilterStore.load()`가 함께 읽어(`CourseFilter.hiddenItems`, `hides`/`silences`) 내 일정·누락·마감 알림·제시간 알람·브리핑·일정 위젯·캘린더 넣기(이미 넣은 일정은 지움, 묘비 아님 → 풀면 다시 넣음)·.ics에서 뺀다.
+`AssignmentWatch.diff(hiddenItem)`는 새 과제·마감 변경만 알리지 않고 기록은 갱신하며, 성적·성적 통계·제출 점검은 그대로 알린다. 숨긴 동안의 마감 알림 키는 `silentKeys`로 기록해 풀어도 몰려오지 않는다.
+숨기는 곳: 내 일정 eTL 과제 줄의 ⋮ 메뉴·길게 누르기·접근성 동작 → "숨겼어요 · 되돌리기" 막대, 단일 과제 마감·새 과제·마감 변경 알림의 "숨기기" 버튼(Android `HideAssignmentReceiver`, iOS 뒤에서 처리하는 `ym.hide`; 묶음 알림·위젯에는 없음).
+되살리기: 내 일정 맨 아래 "숨긴 과제 N개"(지금 받아 둔 과제만, 마감순) → "다시 보이기". 확인 작업이 이름·마감 기록을 맞춘다(`refresh`). 과목 숨기기와 별개다.
+비서 `etl_assignments`·`etl_digest`(Windows `etl_status` 포함)는 기본으로 빼고 `hidden_count`, `include_hidden=true`면 `hidden: true`(`applyToResult`), `etl_get` 원본은 그대로. Windows는 일정·알림 창의 eTL 과제 줄에서 숨기고 OS 알림에는 버튼이 없다. 기기 확인 전.
 내 마감은 eTL 밖의 마감을 사용자가 직접 등록한다(폰 안 SharedPreferences).
 내 마감마다 **알림 시각을 직접** 정할 수 있다(`MyDeadline.reminders`, 최대 5개; 화면은 "N분 전"·"시각 고르기", AI는 `reminders`/`remind_before_minutes`).
 기본 마감 알림 시점과 별개이고 방해 금지와 무관하다. `NotifyRunner.runCheck`가 eTL 조회 전에 네트워크 없이 먼저 보내고(키 `mine-remind:{id}:{분}`),
