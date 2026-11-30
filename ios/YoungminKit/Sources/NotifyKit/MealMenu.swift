@@ -616,6 +616,31 @@ public enum MealText {
         if let h = cell.hours { s += " (\(h))" }
         return s
     }
+
+    /// 홈 학식 카드의 한 식당에 보일 메뉴 수와 메뉴 이름 길이(Android `MealText.MAX_ITEMS`·`MAX_NAME`).
+    static let HOME_ITEMS = 4
+    static let HOME_NAME = 28
+
+    /// 홈에 보일 메뉴(Android `MealText.shortItems`): 값 있는 메뉴 먼저, 없으면(뷔페 반찬) 앞에서부터. 꺾쇠 머리글(`<+세미뷔페>`)은 값이 없으면 뺀다.
+    public static func shortItems(_ cell: MealCell) -> [MealItem] {
+        let priced = cell.items.filter { $0.price != nil }
+        let plain = cell.items.filter { $0.price == nil && !($0.name.hasPrefix("<") && $0.name.hasSuffix(">")) }
+        return Array((priced + plain).prefix(HOME_ITEMS))
+    }
+
+    /// 홈의 메뉴 한 줄: "커리 6,000원", 이름은 28자까지(가격·고기 없음 표시는 [MealItem.display]와 같다).
+    public static func item(_ i: MealItem) -> String {
+        var x = i
+        x.name = i.name.kTake(HOME_NAME)
+        return x.display
+    }
+
+    /// "오늘" / "내일" / "12/3".
+    public static func dayLabel(_ date: DayDate, _ today: DayDate) -> String {
+        if date == today { return "오늘" }
+        if date == today.plusDays(1) { return "내일" }
+        return "\(date.monthValue)/\(date.dayOfMonth)"
+    }
 }
 
 public enum MealPlanner {

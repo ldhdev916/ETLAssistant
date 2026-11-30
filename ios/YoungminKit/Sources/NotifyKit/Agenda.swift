@@ -7,16 +7,46 @@ import ETLKit
  */
 
 /// 마지막으로 받은 eTL 과제 목록(내 마감은 넣지 않는다). [takenAt]은 epoch millis.
+/// [announcements]는 홈 화면의 "새 공지"용 최근 공지(2026-12-01, Android 2026-11-30): 확인할 때마다 받은 공지를 합쳐
+/// [SnapshotCacheLogic.NOTICE_DAYS]일·[SnapshotCacheLogic.MAX_NOTICES]개까지 남긴다. 본문은 저장하지 않고 제목·과목·종류만 둔다
+/// (종류는 저장할 때 본문으로 판정).
 public struct CachedSnapshot: Hashable, Sendable {
     public var takenAt: Int64
     public var assignments: [AssignmentItem]
-    public init(_ takenAt: Int64, _ assignments: [AssignmentItem]) {
+    public var announcements: [CachedAnnouncement]
+    public init(_ takenAt: Int64, _ assignments: [AssignmentItem], _ announcements: [CachedAnnouncement] = []) {
         self.takenAt = takenAt
         self.assignments = assignments
+        self.announcements = announcements
+    }
+}
+
+/// 받아 둔 공지 한 줄(본문 없음). [postedAt]은 epoch millis, [category]는 `Queries.AnnCategory` 이름(해당 없으면 nil).
+public struct CachedAnnouncement: Hashable, Sendable {
+    public var id: Int64
+    public var courseId: Int64
+    public var courseName: String
+    public var title: String
+    public var postedAt: Int64
+    public var url: String?
+    public var category: String?
+    public init(_ id: Int64, _ courseId: Int64, _ courseName: String, _ title: String, _ postedAt: Int64, _ url: String?,
+                _ category: String? = nil) {
+        self.id = id
+        self.courseId = courseId
+        self.courseName = courseName
+        self.title = title
+        self.postedAt = postedAt
+        self.url = url
+        self.category = category
     }
 }
 
 public enum SnapshotCacheLogic {
+    /// 홈의 "새 공지"에 남겨 두는 기간(일)과 개수.
+    public static let NOTICE_DAYS: Int64 = 7
+    public static let MAX_NOTICES = 40
+
     public static func toJson(_ s: CachedSnapshot) -> String {
         let arr = JSONArray()
         for a in s.assignments {
@@ -27,7 +57,12 @@ public enum SnapshotCacheLogic {
             if let c = a.check { o.put("check", checkJson(c)) }
             arr.put(o)
         }
-        return JSONObject().put("version", 1).put("takenAt", s.takenAt).put("assignments", arr).toString()
+        let anns = JSONArray()
+        for n in s.announcements {
+            anns.put(JSONObject().put("id", n.id).put("cid", n.courseId).put("course", n.courseName).put("title", n.title)
+                .put("at", n.postedAt).put("url", n.url ?? JSONObject.NULL).put("cat", n.category ?? JSONObject.NULL))
+        }
+        return JSONObject().put("version", 1).put("takenAt", s.takenAt).put("assignments", arr).put("announcements", anns).toString()
     }
 
     public static func fromJson(_ s: String?) -> CachedSnapshot? {
@@ -45,7 +80,26 @@ public enum SnapshotCacheLogic {
                 a.optJSONObject("check").map(checkFrom)
             )
         }
-        return CachedSnapshot(o.optLong("takenAt"), items)
+        let anns = o.optJSONArray("announcements") ?? JSONArray()
+        let notices: [CachedAnnouncement] = (0..<anns.length()).compactMap { i in
+            guard let n = anns.optJSONObject(i) else { return nil }
+            return CachedAnnouncement(n.optLong("id"), n.optLong("cid"), n.optString("course"), n.optString("title"), n.optLong("at"),
+                                      n.isNull("url") ? nil : n.optString("url"), n.isNull("cat") ? nil : n.optString("cat").nilIfEmpty)
+        }
+        return CachedSnapshot(o.optLong("takenAt"), items, notices)
+    }
+
+    /// 새로 받은 공지를 받아 둔 공지에 합친다: 같은 ID는 새 값, [NOTICE_DAYS]일 지난 것은 버리고 최신순 [MAX_NOTICES]개.
+    /// 이번 조회에서 공지를 못 받았으면([fresh]가 비어 있음) 받아 둔 것을 그대로 남긴다(기간만 정리).
+    public static func mergeAnnouncements(_ old: [CachedAnnouncement], _ fresh: [AnnouncementItem], _ nowMs: Int64) -> [CachedAnnouncement] {
+        let incoming = fresh.map { a in
+            CachedAnnouncement(a.id, a.courseId, a.courseName, a.title, a.postedAt.epochMilli, a.url,
+                               Queries.announcementCategory(a.title, a.text)?.rawValue)
+        }
+        let ids = Set(incoming.map(\.id))
+        let cutoff = nowMs - NOTICE_DAYS * 86_400_000
+        let kept = (incoming + old.filter { !ids.contains($0.id) }).filter { $0.postedAt >= cutoff }
+        return Array(stableSorted(kept) { $0.postedAt > $1.postedAt }.prefix(MAX_NOTICES))
     }
 
     private static func checkJson(_ c: SubmitCheck) -> JSONObject {
@@ -76,8 +130,11 @@ public final class SnapshotCache: @unchecked Sendable {
             let items = s.assignments.filter { $0.courseId != MyDeadlines.COURSE_ID }
             if items.isEmpty && !s.errors.isEmpty { return false }
             let failedCourses = Set(s.errors.map { $0.substringBefore(":") })
-            let kept = (load()?.assignments ?? []).filter { old in failedCourses.contains(old.courseName) && !items.contains { $0.courseId == old.courseId } }
-            prefs.set(SnapshotCacheLogic.toJson(CachedSnapshot(s.takenAt.epochMilli, items + kept)), for: "snapshot")
+            let before = load()
+            let kept = (before?.assignments ?? []).filter { old in failedCourses.contains(old.courseName) && !items.contains { $0.courseId == old.courseId } }
+            // 홈의 "새 공지": 이번에 받은 공지를 받아 둔 공지에 합친다(7일·40개).
+            let notices = SnapshotCacheLogic.mergeAnnouncements(before?.announcements ?? [], s.announcements, s.takenAt.epochMilli)
+            prefs.set(SnapshotCacheLogic.toJson(CachedSnapshot(s.takenAt.epochMilli, items + kept, notices)), for: "snapshot")
             return true
         }
         if changed { EtlEvents.dataChanged() }
