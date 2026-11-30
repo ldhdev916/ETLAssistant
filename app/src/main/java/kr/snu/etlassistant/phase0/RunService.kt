@@ -40,6 +40,14 @@ class RunService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * Android 15+에서 dataSync 포그라운드 서비스가 하루 한도(6시간)에 닿으면 시스템이 부른다.
+     * 몇 초 안에 멈추지 않으면 앱이 강제로 종료되므로 바로 멈춘다(앱을 다시 앞으로 가져오면 한도가 초기화된다).
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf()
+    }
+
     companion object {
         private const val CHANNEL = "codex_run"
         private const val NOTIF_ID = 1

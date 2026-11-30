@@ -73,7 +73,8 @@ android {
         applicationId = "kr.snu.etlassistant.phase0"
         testInstrumentationRunner = "kr.snu.etlassistant.security.SecuritySmokeInstrumentation"
         minSdk = 26
-        targetSdk = 35
+        // Google Play: 2026-08-31부터 새 앱·업데이트는 Android 16(API 36) 이상을 대상으로 해야 한다.
+        targetSdk = 36
         versionCode = 29
         versionName = "0.4.0"
         ndk {
