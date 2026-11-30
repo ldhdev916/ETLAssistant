@@ -16,7 +16,7 @@ struct GeneratedImagesTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let image = root.appendingPathComponent("exec.png")
         try png.write(to: image)
-        let attachment = try #require(GeneratedImages.attachment(item(["savedPath": .string(image.path), "result": ""]), roots: [root]))
+        let attachment = try #require(try GeneratedImages.attachment(item(["savedPath": .string(image.path), "result": ""]), roots: [root]))
         #expect(attachment.isImage && !attachment.referenceOnly)
         let history = root.appendingPathComponent("chat.json")
         let model = ChatModel(history)
@@ -30,7 +30,7 @@ struct GeneratedImagesTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let event = item(["id": "../../escape", "result": .string(png.base64EncodedString())])
-        let attachment = try #require(GeneratedImages.attachment(event, roots: [root]))
+        let attachment = try #require(try GeneratedImages.attachment(event, roots: [root]))
         #expect(URL(fileURLWithPath: attachment.path!).deletingLastPathComponent().path == root.resolvingSymlinksInPath().path)
         #expect(try Data(contentsOf: URL(fileURLWithPath: attachment.path!)) == png)
         #expect(try GeneratedImages.attachment(item(["status": "failed"]), roots: [root]) == nil)
@@ -60,11 +60,11 @@ struct GeneratedImagesTests {
         let image = source.appendingPathComponent("exec-1.png")
         try png.write(to: image)
         let roots = [parent.appendingPathComponent("codex/generated_images")]
-        let copied = try #require(GeneratedImages.attachment(item(["savedPath": .string(image.path)]), roots: roots, destination: managed))
+        let copied = try #require(try GeneratedImages.attachment(item(["savedPath": .string(image.path)]), roots: roots, destination: managed))
         #expect(URL(fileURLWithPath: copied.path!).deletingLastPathComponent().path == managed.resolvingSymlinksInPath().path)
         #expect(try Data(contentsOf: URL(fileURLWithPath: copied.path!)) == png)
         #expect(FileManager.default.fileExists(atPath: image.path))
-        let inline = try #require(GeneratedImages.attachment(item(["id": "exec-2", "result": .string(png.base64EncodedString())]),
+        let inline = try #require(try GeneratedImages.attachment(item(["id": "exec-2", "result": .string(png.base64EncodedString())]),
                                                              roots: roots, destination: managed))
         #expect(URL(fileURLWithPath: inline.path!).deletingLastPathComponent().path == managed.resolvingSymlinksInPath().path)
     }
