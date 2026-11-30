@@ -238,6 +238,19 @@ public enum MarkdownLite {
         return nil
     }
 
+    /// 링크 뒤에 덧붙여 보일 실제 목적지 호스트. 답변은 신뢰할 수 없는 eTL 글을 읽은 뒤 쓰일 수 있으므로
+    /// 링크 글("eTL 과제 제출")만 보고 다른 사이트로 가지 않게 한다. eTL 주소, 글이 곧 주소이거나 호스트인 링크는 덧붙이지 않는다.
+    static func linkHostNote(_ url: String, label: String) -> String? {
+        guard let host = (URLComponents(string: url)?.host ?? URL(string: url)?.host)?.lowercased(), !host.isEmpty else { return nil }
+        if TRUSTED_LINK_HOSTS.contains(host) { return nil }
+        let shown = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if shown == url.lowercased() || shown == host { return nil }
+        return host
+    }
+
+    /// 호스트를 덧붙이지 않는 링크(eTL 원본 호스트).
+    static let TRUSTED_LINK_HOSTS: Set<String> = ["myetl.snu.ac.kr"]
+
     private static func isWordChar(_ c: UInt16?) -> Bool {
         guard let c else { return false }
         return T16.isLetter(c) || T16.isDigit(c)
@@ -289,8 +302,10 @@ public enum MarkdownLite {
                     let url = T16.string(T16.trim(s[(mid + 2)..<end]))
                     if url.hasPrefix("https://") || url.hasPrefix("http://") {
                         let start = out.count
-                        out.append(contentsOf: s[(i + 1)..<mid])
+                        let label = s[(i + 1)..<mid]
+                        out.append(contentsOf: label)
                         spans.append(Span(start, out.count, .link, url))
+                        if let host = linkHostNote(url, label: T16.string(label)) { out.append(contentsOf: T16.units(" (\(host))")) }
                         i = end + 1
                         continue
                     }
