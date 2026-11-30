@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Info
@@ -76,6 +77,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role as SemRole
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.semantics.semantics
@@ -276,6 +279,10 @@ fun MessageRow(
     attachments: List<Attachment> = emptyList(),
     attachmentActions: AttachmentActions? = null,
     showCopy: Boolean = true,
+    /** 비서 답변 신고(완료된 답에만). null이면 신고 아이콘을 두지 않는다. */
+    onReport: (() -> Unit)? = null,
+    /** 이미 신고한 답이면 아이콘 옆에 "신고했어요"를 남긴다(답은 그대로 보인다). */
+    reported: Boolean = false,
 ) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
@@ -338,24 +345,46 @@ fun MessageRow(
                 modifier = Modifier
                     .widthIn(max = maxBubbleWidth)
                     .copyOnLongPress(text, onCopy)
+                    .reportAction(if (showCopy && text.isNotBlank()) onReport else null)
                     .clip(RoundedCornerShape(BubbleRadius, BubbleRadius, BubbleRadius, BubbleTail))
                     .background(c.surfaceNeutralSecondary)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
             }
             if (showCopy && text.isNotBlank()) {
-                IconButton(onClick = { onCopy(text) }) {
-                    Icon(
-                        Icons.Outlined.ContentCopy,
-                        contentDescription = "답변 전체 복사",
-                        tint = c.foregroundNeutralTertiary,
-                        modifier = Modifier.size(18.dp),
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onCopy(text) }) {
+                        Icon(
+                            Icons.Outlined.ContentCopy,
+                            contentDescription = "답변 전체 복사",
+                            tint = c.foregroundNeutralTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    if (onReport != null) {
+                        // 답변 신고(Google Play AI 콘텐츠 정책): 앱 안 시트에서 사유를 고르고 메일 앱으로 보낸다(AnswerReportUi).
+                        IconButton(onClick = onReport) {
+                            Icon(
+                                Icons.Outlined.Flag,
+                                contentDescription = "답변 신고",
+                                tint = c.foregroundNeutralTertiary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    if (reported) {
+                        Text("신고했어요", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+                    }
                 }
             }
         }
     }
 }
+
+/** 접근성 서비스에 "답변 신고" 동작을 더한다(말풍선 아래 신고 아이콘과 같은 일). */
+private fun Modifier.reportAction(onReport: (() -> Unit)?): Modifier =
+    if (onReport == null) this
+    else this.semantics { customActions = listOf(CustomAccessibilityAction("답변 신고") { onReport(); true }) }
 
 /**
  * 손으로 길게 누르면 [SelectionContainer]가 부분 선택을 띄운다. 접근성 서비스에는 "전체 복사" 동작으로 본문 전체를 복사하게 노출한다.

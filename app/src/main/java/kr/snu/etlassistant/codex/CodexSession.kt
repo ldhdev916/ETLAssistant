@@ -1037,7 +1037,8 @@ object CodexSession {
                 val text = item.optString("text")
                 main.post {
                     modelFor(chat)?.let { m ->
-                        m.finishAssistant(id, text)
+                        // 답한 모델 ID(알 때만)를 남겨 답변 신고 메일에 적는다(chat/AnswerReport).
+                        m.finishAssistant(id, text, pendingInputs[chat]?.actualModel)
                         restoreGeneratedImages(m)
                     }
                     trackers[chat]?.let { setActivity(chat, it.messageDone()) }

@@ -156,6 +156,10 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
                 onSaveCopy = { saveAttachmentCopy(it) }, saveCopyLabel = kr.snu.etlassistant.files.SaveCopy.label(this)),
             onHome = { showHome() },
             home = homeActions(),
+            onReported = { target ->
+                // 시트를 연 대화가 아직 지금 대화일 때만 표시한다(다른 대화의 메시지 번호와 섞이지 않게).
+                if (CodexSession.chatId == target.chatId) CodexSession.model.markReported(target.messageId)
+            },
         )
         // 홈(2026-11-30): 새로 열면 홈, 대화를 가리키는 진입(답변 완료 알림·입력창 채우기·공유)이면 채팅. 회전 뒤에는 보던 곳 그대로.
         if (savedInstanceState == null) routeHome(intent, fresh = true)

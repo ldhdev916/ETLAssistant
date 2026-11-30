@@ -1,7 +1,5 @@
 package kr.snu.etlassistant.chat
 
-import android.content.Intent
-import android.net.Uri
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -1070,6 +1068,7 @@ internal fun ThemeModePicker(selected: ThemeMode, onSelect: (ThemeMode) -> Unit)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AboutSection(s: SettingsState, a: SettingsActions) {
     val context = LocalContext.current
@@ -1087,7 +1086,7 @@ private fun AboutSection(s: SettingsState, a: SettingsActions) {
             Spacer(Modifier.height(4.dp))
             Caption("만든 사람: 박영민 · 버전 $version")
             Spacer(Modifier.height(10.dp))
-            Caption("서울대학교의 공식 앱이 아니에요. 개발자는 개인정보를 수집하지 않아요. 질문·첨부와 비서가 불러온 정보는 OpenAI로 전송돼요.")
+            Caption("서울대학교의 공식 앱이 아니에요. 개발자는 개인정보를 수집하지 않아요(직접 보낸 신고·문의 메일만 받아요). 질문·첨부와 비서가 불러온 정보는 OpenAI로 전송돼요.")
             Spacer(Modifier.height(4.dp))
             LinkRow("개인정보 처리방침", onClick = a.openPrivacyPolicy)
             HyperLink("건의사항 · 오류 제보", onClickLabel = "제보 안내 열기") { feedbackOpen = true }
@@ -1117,20 +1116,35 @@ private fun AboutSection(s: SettingsState, a: SettingsActions) {
             containerColor = c.backgroundNeutralPrimary,
             title = { Text("건의사항 · 오류 제보", style = t.headline2Bold, color = c.foregroundNeutralPrimary) },
             text = {
-                Text(
-                    "앱에 오류가 있나요? 오픈채팅에 접속해서 혼내주세요!\n영민이한테 원하는 기능도 여기서 알려주세요!",
-                    style = t.body2Regular,
-                    color = c.foregroundNeutralSecondary,
-                )
+                Column {
+                    Text(
+                        "앱에 오류가 있나요? 오픈채팅이나 메일로 혼내주세요!\n영민이한테 원하는 기능도 여기서 알려주세요!",
+                        style = t.body2Regular,
+                        color = c.foregroundNeutralSecondary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("메일: ${DevContact.EMAIL}", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+                }
             },
             confirmButton = {
-                WantedTextButton(text = "오픈채팅 열기", onClick = {
-                    feedbackOpen = false
-                    val opened = runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FEEDBACK_URL)))
-                    }.isSuccess
-                    if (!opened) Toast.makeText(context, "링크를 열 앱이 없어요: $FEEDBACK_URL", Toast.LENGTH_LONG).show()
-                })
+                // 좁은 화면에서는 두 버튼이 줄을 바꿔 놓인다.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // 메일은 이용자의 메일 앱에 주소·제목·앱 버전을 채워 연다(앱이 직접 보내지 않음).
+                    WantedTextButton(text = "메일 보내기", onClick = {
+                        feedbackOpen = false
+                        if (!openMail(context, DevContact.feedbackMail(version, kr.snu.etlassistant.phase0.Dist.PLAY))) {
+                            runCatching {
+                                context.getSystemService(android.content.ClipboardManager::class.java)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("메일 주소", DevContact.EMAIL))
+                            }
+                            Toast.makeText(context, "메일 앱이 없어요. 주소를 복사했어요: ${DevContact.EMAIL}", Toast.LENGTH_LONG).show()
+                        }
+                    })
+                    WantedTextButton(text = "오픈채팅 열기", onClick = {
+                        feedbackOpen = false
+                        openOpenChat(context)
+                    })
+                }
             },
             dismissButton = { WantedTextButton(text = "닫기", onClick = { feedbackOpen = false }) },
         )
@@ -1154,9 +1168,6 @@ private fun HyperLink(text: String, onClickLabel: String, enabled: Boolean = tru
         )
     }
 }
-
-/** 건의사항·오류 제보용 카카오톡 오픈채팅. */
-private const val FEEDBACK_URL = "https://open.kakao.com/o/sR3ebBYi"
 
 @Composable
 private fun LinkRow(title: String, onClick: () -> Unit, desc: String? = null) {

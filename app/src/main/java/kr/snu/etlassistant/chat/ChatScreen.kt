@@ -84,6 +84,10 @@ class ChatViewModel : ViewModel() {
     var approvalElsewhere by mutableStateOf<String?>(null)
     /** 확인을 기다리는 모든 대화(홈의 "진행 중인 대화"). */
     var approvalChats by mutableStateOf<Set<String>>(emptySet())
+    /** 신고 시트를 연 답변(2026-12-01, chat/AnswerReport). */
+    var reportTarget by mutableStateOf<AnswerReport.Target?>(null)
+    /** 메일 앱이 없어 신고 글을 복사했다는 안내 창. */
+    var reportFallback by mutableStateOf(false)
 
     // ---- 홈(2026-11-30): 앱을 열면 먼저 보이는 화면. 같은 화면(액티비티) 안의 한 자리라 답변·초안·첨부·확인 요청이 그대로 남는다. ----
     /** 지금 홈을 보이는가(아니면 채팅). */
@@ -171,6 +175,8 @@ class ChatActions(
     val onHome: () -> Unit = {},
     /** 홈 화면의 일들. */
     val home: HomeActions = HomeActions(),
+    /** 답변 신고를 보냈다(메일 앱을 열었거나 복사함): 말풍선에 "신고했어요"를 남긴다. */
+    val onReported: (AnswerReport.Target) -> Unit = {},
 )
 
 @Composable
@@ -359,6 +365,10 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions, openDrawer: () -> Unit
                                 attachments = m.attachments,
                                 attachmentActions = a.attachments,
                                 showCopy = m.status != "streaming",
+                                onReport = if (m.role == Role.ASSISTANT) {
+                                    { vm.reportTarget = AnswerReport.target(CodexSession.chatId, messages, messages.indexOf(m)) }
+                                } else null,
+                                reported = m.reported,
                             )
                         }
                     }
@@ -394,6 +404,21 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions, openDrawer: () -> Unit
             attachEnabled = vm.pending.size + vm.importing < AttachmentLogic.MAX_PENDING,
         )
     }
+
+    vm.reportTarget?.let { target ->
+        val context = androidx.compose.ui.platform.LocalContext.current
+        AnswerReportSheet(
+            target = target,
+            onDismiss = { vm.reportTarget = null },
+            onSent = { opened ->
+                vm.reportTarget = null
+                a.onReported(target)
+                if (opened) android.widget.Toast.makeText(context, "메일 앱에서 보내기를 누르면 신고가 전달돼요", android.widget.Toast.LENGTH_LONG).show()
+                else vm.reportFallback = true
+            },
+        )
+    }
+    if (vm.reportFallback) ReportFallbackDialog(onDismiss = { vm.reportFallback = false })
 
     if (vm.sheetOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

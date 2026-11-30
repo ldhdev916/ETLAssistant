@@ -62,6 +62,10 @@ class Message(
     val itemId: String? = null,
     /** 사용자가 첨부한 파일(USER) 또는 비서가 받은 파일(FILES). */
     var attachments: List<Attachment> = emptyList(),
+    /** 이 답을 만든 모델 ID(ASSISTANT, 앱이 알 때만). 답변 신고 메일에 적는다. */
+    var model: String? = null,
+    /** 이용자가 이 답을 신고했는가(ASSISTANT). 말풍선 아래 "신고했어요"로 보이고 답은 그대로 둔다. */
+    var reported: Boolean = false,
 )
 
 /**
@@ -146,17 +150,30 @@ class ChatModel(file: File?) {
         }
     }
 
-    /** 어시스턴트 메시지를 최종 본문으로 확정한다. */
-    fun finishAssistant(itemId: String, fullText: String) {
+    /** 어시스턴트 메시지를 최종 본문으로 확정한다. [model]은 이 답을 만든 모델 ID(알 때만). */
+    fun finishAssistant(itemId: String, fullText: String, model: String? = null) {
         val i = indexOfItem(itemId, Role.ASSISTANT)
         if (i < 0) {
-            if (fullText.isNotEmpty()) add(Message(nextId++, Role.ASSISTANT, fullText, status = "done", itemId = itemId))
+            if (fullText.isNotEmpty()) add(Message(nextId++, Role.ASSISTANT, fullText, status = "done", itemId = itemId, model = model))
         } else {
             messages[i].text = fullText.ifEmpty { messages[i].text }
             messages[i].status = "done"
+            if (model != null) messages[i].model = model
             listener?.onChanged(i)
         }
         save()
+    }
+
+    /** 답변 신고를 보냈다(메일 앱을 열었거나 내용을 복사함). 답은 숨기지 않고 표시만 남긴다. */
+    fun markReported(id: Long): Boolean {
+        val i = messages.indexOfFirst { it.id == id && it.role == Role.ASSISTANT }
+        if (i < 0) return false
+        if (!messages[i].reported) {
+            messages[i].reported = true
+            listener?.onChanged(i)
+            save()
+        }
+        return true
     }
 
     /** 턴이 끝났을 때: 아직 스트리밍 상태로 남은 메시지를 닫는다(중단된 경우 등). */
@@ -212,6 +229,8 @@ class ChatModel(file: File?) {
             .takeLast(MAX_SAVED)
             .forEach { m ->
                 val o = JSONObject().put("role", m.role.name).put("text", m.text)
+                m.model?.let { o.put("model", it) }
+                if (m.reported) o.put("reported", true)
                 if (m.attachments.isNotEmpty()) o.put("attachments", JSONArray().also { a -> m.attachments.forEach { a.put(it.toJson()) } })
                 arr.put(o)
             }
@@ -237,7 +256,9 @@ class ChatModel(file: File?) {
                     (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(Attachment::fromJson) }
                 } ?: emptyList()
                 if (role == Role.FILES && atts.isEmpty()) continue
-                messages += Message(nextId++, role, o.optString("text"), status = "done", attachments = atts)
+                messages += Message(nextId++, role, o.optString("text"), status = "done", attachments = atts,
+                    model = if (o.isNull("model")) null else o.optString("model").takeIf { it.isNotBlank() },
+                    reported = o.optBoolean("reported", false))
             }
             listener?.onReset()
         } catch (_: Exception) {

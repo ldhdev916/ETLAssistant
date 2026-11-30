@@ -318,7 +318,7 @@ private fun WelcomeStep(onStart: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "개발자 서버는 없어요. eTL 토큰은 eTL로, ChatGPT 로그인 정보나 API 키는 OpenAI로 보내 인증해요. 비서에게 보낸 질문과 첨부, 비서가 불러온 강의 정보는 OpenAI로 전송돼요. 캘린더 연동을 켜고 계정 캘린더를 고르면 일정이 그 계정에 동기화될 수 있어요.",
+                "개발자 서버는 없어요. eTL 토큰은 eTL로, ChatGPT 로그인 정보나 API 키는 OpenAI로 보내 인증해요. 비서에게 보낸 질문과 첨부, 비서가 불러온 강의 정보는 OpenAI로 전송돼요. 캘린더 연동을 켜고 계정 캘린더를 고르면 일정이 그 계정에 동기화될 수 있어요. 답변 신고·문의는 직접 메일을 보낼 때만 개발자에게 가요.",
                 style = DesignSystemTheme.typography.caption1Regular,
                 color = DesignSystemTheme.colors.foregroundNeutralSecondary,
             )
