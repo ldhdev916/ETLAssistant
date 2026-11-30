@@ -262,13 +262,17 @@ object CodexSession {
 
     private fun isIdle() = listeners.isEmpty() && turns.isEmpty() && loginId == null
 
+    /** 정리가 끝나 아무것도 돌지 않는 상태(정리를 또 할 필요가 없다). */
+    private fun isStopped() = state == SessionState.STOPPED && client == null && proc == null
+
     /**
      * 화면이 모두 사라진 뒤의 자동 정지. 정지가 대기열에서 기다리는 사이 화면이 돌아오면 그 화면의
      * [ensureStarted]는 아직 READY인 상태를 보고 그냥 돌아가므로, 정지 직전에 다시 확인하고 정지 뒤에도 다시 띄운다.
+     * 이미 멈춰 있으면 다시 정리하지 않는다([IdleStop], 0.3.4~0.4.1의 끝없는 정리 반복).
      */
     private fun stopIfIdle() {
         control.execute {
-            if (!isIdle()) return@execute
+            if (!IdleStop.shouldTeardown(isIdle(), isStopped())) return@execute
             teardown()
             setState(SessionState.STOPPED)
             if (listeners.isNotEmpty()) main.post { ensureStarted() }
@@ -1154,9 +1158,14 @@ object CodexSession {
 
     // ---- 포그라운드 서비스, 알림 ------------------------------------------------
 
-    /** 답하는 대화가 바뀜(메인 스레드): 포그라운드 서비스는 하나라도 답하는 동안 붙잡는다. 모두 끝나고 화면이 없으면 멈춘다. */
+    /**
+     * 답하는 대화가 바뀜(메인 스레드): 포그라운드 서비스는 하나라도 답하는 동안 붙잡는다. 답하던 대화가 모두 끝나고 화면이 없으면 멈춘다.
+     * 답하던 대화가 없었으면 멈춤을 요청하지 않는다. 정리([teardown])가 끝에서 이 함수를 부르므로, 그러지 않으면 정리 → 멈춤 요청 →
+     * 정리가 끝없이 돈다([IdleStop]).
+     */
     private fun turnsChanged() {
         val any = !turns.isEmpty()
+        val wasRunning = turnHold
         if (any && !turnHold) {
             turnHold = true
             runCatching { RunService.acquire(app) }
@@ -1166,7 +1175,7 @@ object CodexSession {
         }
         emit(SessionEvent.Running(turns.running()))
         emit(SessionEvent.Busy(busy))
-        if (!any) stopSoonIfIdle()
+        if (IdleStop.stopAfterTurnsChanged(any, wasRunning)) stopSoonIfIdle()
     }
 
     private fun finishNotificationId(chat: String) = ("answer:$chat").hashCode()
