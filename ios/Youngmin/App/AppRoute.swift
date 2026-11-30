@@ -15,6 +15,10 @@ enum AppRoute: Hashable {
     case scheduleDraft(String)
     /// 보강·휴강 공지 초안으로 미리 채운 시간표 보강·휴강 창.
     case timetableDraft(String)
+    /// 학식 메뉴 보기(서랍·학식 알림).
+    case mealMenu
+    /// 설정 → 학식 알림.
+    case mealSettings
 
     /// 초안 JSON이 갈 화면: 보강·휴강이면 시간표, 그 밖은 내 일정.
     static func draft(_ json: String) -> AppRoute {
@@ -33,6 +37,8 @@ enum AppRoute: Hashable {
         case .myScheduleItem(let id): MyScheduleView(openDeadlineId: id)
         case .scheduleDraft(let json): MyScheduleView(draft: ScheduleDraft.fromJson(json))
         case .timetableDraft(let json): TimetableView(draft: ScheduleDraft.fromJson(json))
+        case .mealMenu: MealMenuView()
+        case .mealSettings: MealSettingsView()
         }
     }
 }

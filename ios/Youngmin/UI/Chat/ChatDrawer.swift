@@ -125,6 +125,7 @@ struct ChatDrawer: View {
             entry("note.text", "내 일정") { go(.mySchedule) }
             entry("calendar", "시간표") { go(.timetable) }
             entry("bell", "알림 기록") { go(.notifyHistory) }
+            entry("fork.knife", "학식") { go(.mealMenu) }
             Spacer().frame(height: 8)
             if controller.conversations.isEmpty {
                 Text("아직 대화가 없어요")

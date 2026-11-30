@@ -1,4 +1,5 @@
 import ETLKit
+import NotifyKit
 import SwiftUI
 import UserNotifications
 
@@ -33,6 +34,9 @@ final class OnboardingModel {
     var quietEnd = 7 * 60
     /// 마감 알림 시점(안내에서는 보여 주기만 한다).
     let deadlineWindows: [Int]
+
+    // 학식 알림: 자주 가는 식당(안내를 다시 볼 때는 저장된 선택).
+    var mealSelected: [String] = MealSync.settings.load().restaurants
 
     private let tokens = AppStores.tokens
     private let notifyStore = AppStores.notifySettings
@@ -141,6 +145,23 @@ final class OnboardingModel {
         s.set(quietEnd, for: "quietEndMinutes")
         // 다음 확인을 예약한다(첫 확인은 NotifyKit이 연결되면 앱을 열 때 돈다).
         if deadlineAlerts || announcementAlerts { BackgroundRefresh.schedule(after: 15 * 60) }
+    }
+
+    // MARK: 학식
+
+    /// "다음": 고른 식당이 있으면 학식 알림을 켠다. 하나도 안 골랐으면 건너뛰기와 같다.
+    func applyMealChoice() {
+        if mealSelected.isEmpty {
+            skipMeal()
+            return
+        }
+        MealSync.settings.choose(mealSelected)
+        MealSync.settingsChanged()
+    }
+
+    /// "건너뛰기": 채팅에서 다시 묻지 않는다(설정 → 학식 알림에서 켤 수 있다). 이미 켜 둔 알림은 그대로 둔다.
+    func skipMeal() {
+        if MealSync.settings.promptState != .chosen { MealSync.settings.decline() }
     }
 
     /// "{창 요약} (설정에서 바꿀 수 있어요)" — 기본이면 "3일, 24시간, 3시간, 10분 전에 알려줘요 (설정에서 바꿀 수 있어요)".

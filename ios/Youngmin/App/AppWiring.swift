@@ -49,7 +49,9 @@ enum AppWiring {
         let toolbox = Toolbox(tokens: { AppStores.tokens.load() },
                               myDeadlines: SchedStores.mine,
                               timetableStore: SchedStores.timetable,
-                              timetableChanges: SchedStores.changes)
+                              timetableChanges: SchedStores.changes,
+                              meals: MealSync.service,
+                              mealSettings: { MealSync.settings.load() })
         return AppState(toolbox: toolbox, approvals: AssistantWriteApprovals())
     }
 
@@ -114,6 +116,8 @@ enum AppWiring {
 enum NotificationSync {
     static let timedPrefix = "timed:"
     static let briefPrefix = "brief:"
+    /// 학식 메뉴 알림(`MealPlanner.tag`: `meal:YYYY-MM-DD:lunch`).
+    static let mealPrefix = "meal:"
     /// 브리핑 시각이 이만큼 안으로 다가왔을 때 앱·백그라운드 갱신이 돌면 eTL을 새로 받아 예약 브리핑을 바꾼다.
     static let briefRefreshLead: TimeInterval = 60 * 60
 
@@ -171,7 +175,7 @@ enum NotificationSync {
         let upcoming = TimedNotifications.forecast(inputs, stores.state.load(), from: now, until: until)
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        let ours = pending.map(\.identifier).filter { $0.hasPrefix(timedPrefix) || $0.hasPrefix(briefPrefix) }
+        let ours = pending.map(\.identifier).filter { $0.hasPrefix(timedPrefix) || $0.hasPrefix(briefPrefix) || $0.hasPrefix(mealPrefix) }
         center.removePendingNotificationRequests(withIdentifiers: ours)
         var room = max(0, LocalNotifications.pendingLimit - 8 - (pending.count - ours.count))
         var ledger: [ScheduledNotices.Entry] = []
@@ -181,6 +185,15 @@ enum NotificationSync {
             if await post(notice, at: at, id: id) { ledger.append(.init(id, at.epochMilli, notice)) }
         }
         room = max(0, room - ledger.count)
+        // 학식 메뉴(끼니 시각, 받아 둔 메뉴가 있는 날만, 많아야 3일 × 3끼).
+        var meals = 0
+        for (at, notice) in MealSync.plan(now: now, until: until).prefix(room) {
+            if await post(notice, at: at, id: notice.tag) {
+                ledger.append(.init(notice.tag, at.epochMilli, notice))
+                meals += 1
+            }
+        }
+        room = max(0, room - meals)
         let scheduled = Array(upcoming.sorted(by: { $0.at < $1.at }).prefix(room))
         for item in scheduled {
             let entry = ScheduledNotices.timedEntry(item.notice, at: item.at)
@@ -188,7 +201,7 @@ enum NotificationSync {
         }
         prefs.set(ScheduledNotices.toJson(ledger), for: "ledger")
         let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm:ss"
-        DiagLog.logger.notice("notify: replan posted-now=\(due.count) scheduled=\(ledger.count) first=\(scheduled.first.map { f.string(from: $0.at) + " " + $0.notice.channel.id } ?? "-", privacy: .public)")
+        DiagLog.logger.notice("notify: replan posted-now=\(due.count) scheduled=\(ledger.count) meals=\(meals) first=\(scheduled.first.map { f.string(from: $0.at) + " " + $0.notice.channel.id } ?? "-", privacy: .public)")
     }
 
     /// 앞으로 이틀의 브리핑: 그 시각을 위해 새로 받아 둔 브리핑이 있으면 그것, 없으면 받아 둔 정보로 만든 것.
@@ -248,6 +261,7 @@ enum NotificationSync {
         // 등록 안 한 공지가 새로 남았을 수 있다(채팅 화면 칩·시트 다시 읽기).
         await MainActor.run { NotificationCenter.default.post(name: .pendingNoticesChanged, object: nil) }
         if granted { await prefetchBrief(now: Date(), token: token) }
+        await MealSync.refreshIfNeeded()
         await replan(now: Date())
         // 위젯 사본을 바로 쓴다(백그라운드 갱신이 끝나기 전에).
         await MainActor.run { HomeWidgetBridge.publish() }
@@ -265,6 +279,7 @@ enum NotificationSync {
             return
         }
         if await isGranted() { await prefetchBrief(now: now, token: token) }
+        await MealSync.refreshIfNeeded(now: now)
         await replan(now: now)
     }
 
@@ -280,7 +295,8 @@ enum NotificationSync {
     static func clearEtl() async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        let removed = pending.map(\.identifier).filter { !$0.contains("mine") }
+        // 내 마감·학식 알림은 eTL과 무관하므로 남긴다.
+        let removed = pending.map(\.identifier).filter { !$0.contains("mine") && !$0.hasPrefix(mealPrefix) }
         center.removePendingNotificationRequests(withIdentifiers: removed)
         await serial.run {
             let gone = Set(removed)
@@ -347,6 +363,11 @@ enum NotificationSync {
             return
         }
         let notice = NoticeCodec.fromJson(info["notice"] as? String) ?? legacyNotice(info)
+        // 학식 메뉴 알림: 메뉴 화면을 연다.
+        if notice.channel == .MEAL {
+            app.openFromNotification(prefill: nil, route: .mealMenu)
+            return
+        }
         let target = NoticeOpen.resolve(notice, action: action)
         DiagLog.logger.notice("notify: opened channel=\(notice.channel.id, privacy: .public) action=\(action, privacy: .public) target=\(String(describing: target).prefix(12), privacy: .public)")
         switch target {

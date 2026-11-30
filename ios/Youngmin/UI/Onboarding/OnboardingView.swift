@@ -15,6 +15,7 @@ struct OnboardingView: View {
                 case .token: OnboardingTokenStep(model: model)
                 case .login: OnboardingLoginStep(model: model)
                 case .notify: OnboardingNotifyStep(model: model)
+                case .meal: OnboardingMealStep(model: model)
                 case .done: OnboardingDoneStep(model: model)
                 }
             }

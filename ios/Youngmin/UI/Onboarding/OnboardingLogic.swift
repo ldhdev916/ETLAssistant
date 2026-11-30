@@ -4,7 +4,7 @@ import NotifyKit
 
 /// 첫 실행 안내의 단계(Kotlin `Step`).
 enum OnboardingStep: Int, CaseIterable, Hashable {
-    case welcome, token, login, notify, done
+    case welcome, token, login, notify, meal, done
 }
 
 /// 안내 흐름 규칙(Kotlin `OnboardingLogic`). 순수 로직이라 나중에 Kit으로 옮길 수 있다.

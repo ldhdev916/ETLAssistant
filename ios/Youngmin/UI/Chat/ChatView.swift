@@ -37,6 +37,9 @@ struct ChatView: View {
     /// 받은 파일 정리 기간 묻기(`chat-cleanup-prompt`). "저장" 없이 닫으면 닫은 횟수를 센다.
     @State private var showCleanupPrompt = false
     @State private var cleanupSaved = false
+    /// 기존 사용자에게 학식 알림 식당을 묻는 창(`MealPromptSheet`). 버튼 없이 닫으면 "나중에"로 친다.
+    @State private var showMealPrompt = false
+    @State private var mealDecided = false
     /// regular 폭에서 옆 대화 목록을 보이는가(창마다 기억).
     @SceneStorage("chat.sidebarVisible") private var sidebarVisible = true
     /// 입력 칸 포커스(키보드). 서랍·시트·다른 화면이 채팅을 가리거나 메시지 영역을 누르면 내린다.
@@ -108,6 +111,17 @@ struct ChatView: View {
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(24)
         }
+        .sheet(isPresented: $showMealPrompt, onDismiss: {
+            if !mealDecided { MealSync.settings.snooze(nowMs: Date().epochMilli) }
+        }) {
+            MealPromptSheet {
+                mealDecided = true
+                showMealPrompt = false
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(24)
+        }
         .sheet(isPresented: $showPendingNotices, onDismiss: applyPendingChoice) {
             // Android 하단 시트처럼 내용만큼(반 화면)으로 열고, 공지가 많으면 끌어 올려 본다.
             PendingNoticesSheet(notices: $pendingNotices) { pendingChoice = $0 }
@@ -154,6 +168,10 @@ struct ChatView: View {
             if !askedPermission, !controller.demoMode, !StudyDataProfile.isDemo, ChatCleanupPrompt.pending {
                 pendingAutoBlocked = true
                 showCleanupPrompt = true
+            } else if !askedPermission, !controller.demoMode, !StudyDataProfile.isDemo, MealPromptSheet.pending {
+                // 학식 알림 식당 고르기(기존 사용자에게 한 번, "나중에"면 3일 뒤). 다른 자동 창과 같은 실행에는 띄우지 않는다.
+                pendingAutoBlocked = true
+                showMealPrompt = true
             }
             // 채팅을 열 때 뜨는 창은 한 번에 하나: 알림 권한 창을 띄운 실행에는 공지 시트를 다음 기회로 미룬다.
             pendingLoaded = true
@@ -190,7 +208,7 @@ struct ChatView: View {
 
     /// 서랍(compact)·시트·사진/파일/카메라 창·미리보기·다른 화면이 채팅 위에 떠 있는가.
     private var chatCovered: Bool {
-        drawerOpen || showModelPicker || showPendingNotices || showCleanupPrompt || showPhotoPicker
+        drawerOpen || showModelPicker || showPendingNotices || showCleanupPrompt || showMealPrompt || showPhotoPicker
             || showFileImporter || showCamera || previewURL != nil || !path.isEmpty
     }
 

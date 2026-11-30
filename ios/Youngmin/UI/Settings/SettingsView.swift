@@ -74,6 +74,7 @@ private struct SettingsContent: View {
                 if !StudyDataProfile.isDemo {
                 SettingsSection(title: "캘린더") { YMCard { NavigationLink { CalendarSettingsView() } label: { SettingsLinkRowLabel(title: "캘린더 연동", desc: CalendarSyncService.summary()) }.buttonStyle(YMPressStyle()) } }
                 }
+                SettingsSection(title: "학식") { YMCard { NavigationLink(value: AppRoute.mealSettings) { SettingsLinkRowLabel(title: "학식 알림", desc: MealSync.settings.load().summary) }.buttonStyle(YMPressStyle()) } }
                 SettingsSection(title: "받은 파일") { YMCard { CleanupSettingsContent() } } // 받은 파일 자동 정리(Kotlin `DownloadCleanupSettingsContent`)
                 toneSection
                 SettingsSection(title: "앱 꾸미기") { YMCard { AppLookSettingsContent() } } // Kotlin `AppLookSettingsContent`
