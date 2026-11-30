@@ -23,6 +23,8 @@ kotlin {
             kotlin.include("kr/snu/etlassistant/codex/$it.kt")
         }
         listOf("McpServer", "ToolOrigin").forEach { kotlin.include("kr/snu/etlassistant/mcp/$it.kt") }
+        // 학식 메뉴(2026-11-30): 파서·식당 목록·알림 계획·생협 클라이언트·snu_menu 결과 모양(안드로이드 API 없음).
+        listOf("MealMenu", "MealParser", "MealPlan", "MealClient", "MealToolLogic").forEach { kotlin.include("kr/snu/etlassistant/meal/$it.kt") }
     }
     sourceSets.test {
         kotlin.srcDir("../app/src/test/java")
@@ -32,6 +34,7 @@ kotlin {
         }
         kotlin.include("kr/snu/etlassistant/mcp/McpServerTest.kt")
         kotlin.include("kr/snu/etlassistant/codex/ModelCatalogTest.kt")
+        listOf("MealParserTest", "MealPlanTest", "MealTestFixture").forEach { kotlin.include("kr/snu/etlassistant/meal/$it.kt") }
     }
 }
 
