@@ -43,7 +43,15 @@ import kr.snu.etlassistant.notify.NotifySettingsStore
  * 채팅 화면(Montage). Codex 세션은 이 화면이 열려 있을 때만 돌린다([CodexSession]이 화면이 모두 사라지면 일정 시간 뒤 멈춘다).
  * 그리기는 [ChatRoot]가 하고, 이 클래스는 세션 이벤트와 대화 변경을 [ChatViewModel]의 상태로 옮겨 준다.
  */
-class ChatActivity : AppCompatActivity(), CodexSession.Listener, ChatModel.Listener {
+/**
+ * 코드에서는 계속 [ChatActivity]로 부른다. 매니페스트의 `kr.snu.etlassistant.chat.ChatActivity`는 이제 이 화면을 가리키는
+ * 기본 아이콘 런처 별칭(activity-alias)이라, 기존 홈 화면 아이콘·고정 바로가기가 그대로 열린다. 아이콘을 바꾸면 그 별칭이 꺼지므로
+ * 앱 안의 이동은 실제 클래스([ChatScreenActivity])로 간다(`ChatActivity::class.java`가 실제 클래스를 준다). 문자열로 부를 때는
+ * [ChatScreenActivity.CLASS_NAME]을 쓴다.
+ */
+typealias ChatActivity = ChatScreenActivity
+
+class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel.Listener {
 
     private val vm: ChatViewModel by viewModels()
     private val main = Handler(Looper.getMainLooper())
@@ -630,6 +638,8 @@ class ChatActivity : AppCompatActivity(), CodexSession.Listener, ChatModel.Liste
     }
 
     companion object {
+        /** 실제 채팅 화면 클래스 이름. 문자열로 화면을 열 곳(알림 등)은 런처 별칭 `…chat.ChatActivity` 대신 이것을 쓴다. */
+        const val CLASS_NAME = "kr.snu.etlassistant.chat.ChatScreenActivity"
         const val EXTRA_PREFILL = "prefill"
         /** "공유 → 영민이"로 받은 내용의 [ShareInbox] 키(내용 자체는 메모리에만 있다). */
         const val EXTRA_SHARE_KEY = "shareKey"

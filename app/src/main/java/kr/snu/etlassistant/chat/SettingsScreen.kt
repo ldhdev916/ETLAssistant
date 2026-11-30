@@ -242,6 +242,8 @@ fun SettingsRoot(s: SettingsState, a: SettingsActions) {
                 Spacer(Modifier.height(32.dp))
                 ToneSection(s, a)
                 Spacer(Modifier.height(32.dp))
+                Section("앱 꾸미기") { SettingsCard { AppLookSettingsContent() } }
+                Spacer(Modifier.height(32.dp))
                 ModelSection(s, a)
                 Spacer(Modifier.height(32.dp))
                 ApiKeySection(s, a)

@@ -1164,7 +1164,7 @@ object CodexSession {
         nm.createNotificationChannel(NotificationChannel(ANSWER_CHANNEL, "답변 완료", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "다른 화면에 있을 때 비서의 답변이 끝나면 알려요"
         })
-        val intent = Intent().setClassName(app, "kr.snu.etlassistant.chat.ChatActivity")
+        val intent = Intent().setClassName(app, "kr.snu.etlassistant.chat.ChatScreenActivity")
             .putExtra(EXTRA_OPEN_CHAT, chat)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val id = finishNotificationId(chat)
@@ -1208,7 +1208,7 @@ object CodexSession {
         // 로그인하러 나가기 직전에 보던 화면(첫 실행 안내, 설정 등)으로 돌아간다. CLEAR_TOP|SINGLE_TOP이라
         // 그 화면이 살아 있으면 새로 만들지 않고 그대로 앞으로 온다. ChatActivity(singleTask)를 열면 그 위의
         // 안내 화면이 지워지거나 안내를 건너뛰므로 기본값으로만 쓴다.
-        val intent = Intent().setClassName(app, lastScreen ?: "kr.snu.etlassistant.chat.ChatActivity")
+        val intent = Intent().setClassName(app, lastScreen ?: "kr.snu.etlassistant.chat.ChatScreenActivity")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(app, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = android.app.Notification.Builder(app, "login")

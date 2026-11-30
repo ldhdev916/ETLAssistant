@@ -34,7 +34,7 @@ object NoticeRouting {
 
 /** 알림 채널 생성과 게시. 알림 내용은 신뢰할 수 없는 eTL 데이터를 그대로 보여 줄 뿐 지시로 해석하지 않는다. */
 object NotificationPoster {
-    private const val CHAT_ACTIVITY = "kr.snu.etlassistant.chat.ChatActivity"
+    private const val CHAT_ACTIVITY = "kr.snu.etlassistant.chat.ChatScreenActivity"
 
     /** 채널들을 만든다(멱등: 이미 있으면 이름만 갱신되고 사용자가 바꾼 설정은 유지된다). */
     fun ensureChannels(context: Context) {

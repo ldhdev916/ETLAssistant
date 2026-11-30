@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 꾸미기: 런처 아이콘 색 변형. 마스코트 모양은 기본과 같고 배경·몸·얼굴·눈 색만 다르다(기본은 colors.xml의 brand_*). -->
+<resources>
+    <color name="icon_sky_bg">#DCEBFA</color>
+    <color name="icon_sky_body">#3A74C9</color>
+    <color name="icon_sky_face">#FFFFFF</color>
+    <color name="icon_sky_eyes">#13284D</color>
+    <color name="icon_forest_bg">#12352E</color>
+    <color name="icon_forest_body">#7CCFAE</color>
+    <color name="icon_forest_face">#FFF4DF</color>
+    <color name="icon_forest_eyes">#12352E</color>
+    <color name="icon_sunset_bg">#FFE4D3</color>
+    <color name="icon_sunset_body">#EC7656</color>
+    <color name="icon_sunset_face">#FFF8F0</color>
+    <color name="icon_sunset_eyes">#4A2318</color>
+</resources>

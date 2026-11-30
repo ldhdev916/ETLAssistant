@@ -79,6 +79,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -108,7 +110,10 @@ fun ChatTopBar(onMenu: () -> Unit, onNewChat: () -> Unit, onSettings: () -> Unit
         IconButton(onClick = onMenu) {
             Icon(Icons.Outlined.Menu, contentDescription = "대화 목록", tint = c.foregroundNeutralPrimary)
         }
-        Text("영민이", style = t.title2Bold, color = c.foregroundNeutralPrimary, modifier = Modifier.weight(1f))
+        // 제목은 설정 → 앱 꾸미기에서 바꿀 수 있다(AppLook, 비면 "영민이"). 접근성 낭독도 이 글을 그대로 읽는다.
+        val title = AppLook.chatTitle(LocalContext.current)
+        Text(title, style = t.title2Bold, color = c.foregroundNeutralPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).semantics { heading() })
         IconButton(onClick = onNewChat) {
             Icon(Icons.Outlined.AddComment, contentDescription = "새 대화", tint = c.foregroundNeutralPrimary)
         }

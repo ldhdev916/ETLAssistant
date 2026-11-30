@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- B3 전신 로봇을 적응형 아이콘의 원형 안전 영역 안에 배치한다. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="18%"
+    android:insetTop="18%"
+    android:insetRight="18%"
+    android:insetBottom="18%"
+    android:drawable="@drawable/robot_b3_mark_forest" />
