@@ -58,7 +58,8 @@ public final class MealClient: @unchecked Sendable {
 
     func fetchHtml(_ date: DayDate) async throws -> String {
         let u = Self.url(date)
-        guard u.scheme == "https", u.host == Self.HOST, u.path == Self.PATH else { throw EtlException("허용되지 않은 주소예요") }
+        // URL.path는 끝의 "/"를 떼므로("/foodmenu") 구성 요소의 경로로 비교한다.
+        guard u.scheme == "https", u.host == Self.HOST, URLComponents(url: u, resolvingAgainstBaseURL: false)?.path == Self.PATH else { throw EtlException("허용되지 않은 주소예요") }
         try await Self.gate.acquire()
         defer { Task { await Self.gate.release() } }
         do {
