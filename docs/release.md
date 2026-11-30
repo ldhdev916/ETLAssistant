@@ -179,6 +179,7 @@ Play Console → 앱 콘텐츠 → 앱 액세스 권한("일부 기능이 제한
    - "회로이론 기초 회로 연습 성적 알려줘" → 점수와 점수 분포를 보여 줍니다.
    - "내일 오후 2시에 스터디 일정 추가해줘" → 폰 안의 "내 일정"에 추가하고 채팅에 기록을 남깁니다(왼쪽 메뉴 → 내 일정에서 확인·삭제).
    - 왼쪽 메뉴의 **내 일정**, **시간표**, **성적 통계**, 설정 → 알림의 "지금 확인"(가상 과제·공지 알림).
+   - AI 답변 신고: 비서 답변 아래 깃발 아이콘 → 앱 안 화면에서 사유·메모를 고르고 보낼 내용을 확인 → **메일로 보내기**(기기의 메일 앱에 개발자 주소로 채워짐). 신고한 답변에는 "신고했어요"가 남습니다.
 6. 끝내기: 설정 → **가상 eTL 끝내기**. 가상으로 생긴 데이터를 모두 지우고 앱이 다시 시작됩니다.
 
 실제 eTL 연결(서울대 로그인, 토큰 붙여넣기)·게시판·캘린더 연동은 서울대 계정이 있어야 해서 가상 eTL에서는 확인할 수 없습니다.
@@ -197,6 +198,7 @@ This app is an assistant for Seoul National University's learning system (eTL). 
    - "회로이론 기초 회로 연습 성적 알려줘" (Show my grade for the basic circuits exercise) — shows a score with class statistics.
    - "내일 오후 2시에 스터디 일정 추가해줘" (Add a study session tomorrow at 2 pm) — adds an item to the on-device "내 일정" list and logs it in the chat.
    - Side menu: **내 일정** (My schedule), **시간표** (Timetable), **성적 통계** (Score statistics). Settings → 알림 → "지금 확인" posts notifications for the fictional assignments and announcements.
+   - Reporting AI content: tap the flag icon under any assistant answer. An in-app form lets you pick a reason (offensive or harmful, dangerous advice, personal information, incorrect, other), add a note and preview exactly what will be sent; **메일로 보내기** (Send by email) fills the device's mail app addressed to the developer. The answer is then marked "신고했어요" (Reported).
 6. To leave: Settings → **가상 eTL 끝내기** (End virtual eTL). Everything created in demo mode is deleted and the app restarts at the eTL connection step.
 
 In demo mode the app sends nothing to the university's eTL, board, course-catalog or login servers, does not write to the device calendar, and does not open eTL links. Connecting a real eTL account (SNU sign-in or pasting a token), the course board, and calendar sync require an SNU account and cannot be exercised in demo mode.
