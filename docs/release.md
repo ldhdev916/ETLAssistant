@@ -152,6 +152,7 @@
 - 그 밖(무료, 광고·결제 없음, 권한, 개인정보처리방침, 버전)은 같다. versionCode·versionName은 두 빌드가 함께 쓴다.
 - debug 전용 구성요소(`app/src/debug`)는 두 flavor의 debug에만 들어가고 release에는 없다.
 - 작업 이름: flavor가 붙는다. CI(`.github/workflows/android.yml`)는 `testDirectDebugUnitTest testPlayDebugUnitTest assembleDirectDebug assemblePlayDebug`, `lintDirectDebug lintPlayDebug`, `minify{Direct,Play}ReleaseWithR8`를 돌린다. 예전 `testDebugUnitTest`·`lintDebug`는 없어졌고, `assembleDebug`·`assembleRelease`·`bundleRelease`·`test`는 두 flavor를 모두 만드는 묶음 작업이다. release 산출물(APK·AAB) 작업은 어느 flavor든 서명 설정 파일이 없으면 멈춘다.
+- Play Console에 넣을 글·답(스토어 등록정보, 데이터 보안, 앱 콘텐츠, 포그라운드 서비스 선언, AI 신고 기능 결정)과 비공개 테스트 절차는 `docs/play-console.md`.
 
 ## 심사용 가상 eTL (2026-11-30)
 
