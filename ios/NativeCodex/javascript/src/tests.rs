@@ -219,3 +219,57 @@ fn memory_limit_reports_an_error_without_killing_the_host() {
     let (next, _) = start("text(42);", Arc::default());
     assert_eq!(output(&complete(&next)), "42");
 }
+
+struct ImageHost(Value);
+impl Host for ImageHost {
+    fn invoke(&self, _: usize, _: Value, reply: Reply) { reply(Ok(self.0.clone())); }
+    fn notify(&self, _: String) {}
+    fn cancel(&self) {}
+}
+
+#[test]
+fn generated_image_larger_than_text_and_old_output_limits_roundtrips() {
+    // No paid image request: reproduce the extension's actual return shape.
+    let url = format!("data:image/png;base64,{}", "A".repeat(9 * 1024 * 1024));
+    let host = Arc::new(ImageHost(json!({"image_url": url, "output_hint": "saved image"})));
+    let cell = Cell::start(
+        "const result = await tools.imagegen({}); generatedImage(result);".into(),
+        vec![Tool { name: "imagegen".into(), description: String::new() }],
+        Arc::default(), host,
+    ).unwrap();
+    let result = complete(&cell);
+    assert_eq!(result.status, Status::Completed(None));
+    assert_eq!(result.content[0]["image_url"], url);
+    assert_eq!(result.content[1]["text"], "saved image");
+}
+
+#[test]
+fn media_budget_does_not_raise_text_argument_or_store_limits() {
+    let large = "A".repeat(MAX_JSON_BYTES + 1);
+    assert!(!json_fits(&json!({"text": large}), large.len()));
+    let mixed = json!({"image_url": "data:image/png;base64,AAAA", "text": large});
+    assert!(!json_fits(&mixed, mixed.to_string().len()));
+    let oversized = json!({"image_url": format!("data:image/png;base64,{}", "A".repeat(MAX_MEDIA_JSON_BYTES))});
+    assert!(!json_fits(&oversized, oversized.to_string().len()));
+    for source in [
+        "text('A'.repeat(2097153));",
+        "store('large','A'.repeat(2097153));",
+        "await tools.sum({value:'A'.repeat(2097153)});",
+    ] {
+        let (cell, _) = start(source, Arc::default());
+        assert!(matches!(complete(&cell).status, Status::Completed(Some(_))));
+    }
+}
+
+#[test]
+fn mcp_image_content_above_two_megabytes_roundtrips() {
+    let data = "A".repeat(3 * 1024 * 1024);
+    let cell = Cell::start(
+        "const result = await tools.view({}); image(result.content[0]);".into(),
+        vec![Tool { name: "view".into(), description: String::new() }], Arc::default(),
+        Arc::new(ImageHost(json!({"content":[{"type":"image","mimeType":"image/png","data":data}]}))),
+    ).unwrap();
+    let result = complete(&cell);
+    assert_eq!(result.status, Status::Completed(None));
+    assert_eq!(result.content[0]["image_url"], format!("data:image/png;base64,{data}"));
+}

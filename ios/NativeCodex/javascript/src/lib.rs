@@ -9,9 +9,37 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 pub const MAX_JSON_BYTES: usize = 2 * 1024 * 1024;
-const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
+// Inline image results include Base64. Keep text/arguments/store bounded at 2 MiB,
+// but allow a generated image through both the tool reply and image() output.
+const MAX_MEDIA_JSON_BYTES: usize = 16 * 1024 * 1024;
+const MAX_OUTPUT_BYTES: usize = 24 * 1024 * 1024;
 const MAX_STORE_BYTES: usize = 8 * 1024 * 1024;
 pub type Reply = Box<dyn FnOnce(Result<Value, String>) + Send>;
+
+fn inline_image_bytes(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => items.iter().map(inline_image_bytes).sum(),
+        Value::Object(fields) => fields.iter().map(|(key, value)| {
+            if (key == "image_url" || key == "imageUrl")
+                && value.as_str().is_some_and(|url| url.starts_with("data:image/") && url.contains(";base64,"))
+            {
+                value.as_str().unwrap().len()
+            } else if key == "data" && fields.get("type").and_then(Value::as_str) == Some("image")
+                && fields.get("mimeType").and_then(Value::as_str).is_some_and(|mime| mime.starts_with("image/"))
+            {
+                value.as_str().map_or(0, str::len)
+            } else {
+                inline_image_bytes(value)
+            }
+        }).sum(),
+        _ => 0,
+    }
+}
+
+fn json_fits(value: &Value, bytes: usize) -> bool {
+    bytes <= MAX_MEDIA_JSON_BYTES
+        && bytes.saturating_sub(inline_image_bytes(value)) <= MAX_JSON_BYTES
+}
 
 pub trait Host: Send + Sync + 'static {
     /// Indexes refer to the immutable allowlist supplied to Cell::start.

@@ -1,4 +1,4 @@
-use super::{Cell, MAX_JSON_BYTES, Store, Tool};
+use super::{Cell, MAX_JSON_BYTES, MAX_MEDIA_JSON_BYTES, Store, Tool, json_fits};
 use serde_json::{Value, json};
 use std::cell::{Cell as ThreadCell, RefCell};
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ fn string(ctx:Context,raw:Raw)->Result<String,String> {
     let mut len=0;
     let bytes=unsafe { ym_text(raw,&mut len) };
     if bytes.is_null() { return Err("Cannot convert JavaScript value to text".into()) }
-    let result=if len>MAX_JSON_BYTES*4 { Err("JavaScript string limit exceeded".into()) }
+    let result=if len>MAX_MEDIA_JSON_BYTES { Err("JavaScript string limit exceeded".into()) }
         else { Ok(String::from_utf8_lossy(unsafe {std::slice::from_raw_parts(bytes.cast(),len)}).into_owned()) };
     unsafe { ym_text_free(ctx,bytes) }; result
 }
@@ -76,7 +76,7 @@ impl Execution<'_> {
     }
     fn json(&self,value:&Value)->Result<Owned,String> {
         let text=value.to_string();
-        if text.len()>MAX_JSON_BYTES {return Err("Tool result limit exceeded; request a smaller response".into())}
+        if !json_fits(value,text.len()) {return Err("Tool result limit exceeded; request a smaller response".into())}
         Owned::take(self.context,unsafe{ym_json(self.context,text.as_ptr().cast(),text.len())})
     }
     fn id(&self)->u64 {let id=self.next.get();self.next.set(id+1);id}
@@ -114,8 +114,8 @@ impl Execution<'_> {
             }
             "emit"=>{
                 let text=self.string(get(1)?)?;
-                if text.len()>MAX_JSON_BYTES{return Err("Output item limit exceeded".into())}
                 let value:Value=serde_json::from_str(&text).map_err(|e|e.to_string())?;
+                if !json_fits(&value,text.len()){return Err("Output item limit exceeded".into())}
                 match value["type"].as_str(){
                     Some("input_text") if value["text"].is_string()=>{},
                     Some("input_image") if value["image_url"].is_string()=>{},
