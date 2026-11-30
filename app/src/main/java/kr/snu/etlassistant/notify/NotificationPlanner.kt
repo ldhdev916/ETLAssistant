@@ -246,6 +246,7 @@ object NotificationPlanner {
             firedKeys = fired,
             agenda = a.courseId == MyDeadlines.COURSE_ID,
             mineItemId = a.assignmentId.takeIf { a.courseId == MyDeadlines.COURSE_ID },
+            hide = a.takeIf { it.courseId > 0 }?.let { HiddenAssignmentStore.of(it, 0L) },
         )
     }
 

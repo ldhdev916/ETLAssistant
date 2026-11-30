@@ -61,6 +61,8 @@ object NotifyRunner {
             val snapshot = MyDeadlines.merge(withGrades, mine, now)
             // 시험·과제 공지는 채팅 화면의 "등록 안 한 공지" 시트용으로 남겨 둔다(14일·50개, 화면을 열 때는 네트워크 없이 이것만 쓴다).
             if (etlOk) runCatching { PendingNoticeStore(app).record(fetched.snapshot.announcements, now) }
+            // 숨긴 과제 목록의 이름·마감 기록을 새로 받은 과제로 맞춘다("숨긴 과제" 화면용, 숨김 여부는 바꾸지 않는다).
+            if (etlOk) runCatching { HiddenAssignmentStore(app).refresh(fetched.snapshot.assignments) }
             // 토큰이 없을 때(내 마감만 확인) 공지 기준선을 잡으면, 나중에 토큰을 넣었을 때 기존 공지가 한꺼번에 알려진다.
             val zone = java.time.ZoneId.systemDefault()
             val local = now.atZone(zone)
@@ -71,6 +73,7 @@ object NotifyRunner {
                 val (newState, notices) = AssignmentWatch.diff(
                     watchStore.load(), snapshot, now, courses::muted,
                     changes = settings.changeAlerts, submits = settings.submitAlerts, submitOk = settings.submitOkAlerts,
+                    hiddenItem = courses::hiddenItem,
                 )
                 watchStore.save(newState)
                 val fired = stateStore.load().fired.keys

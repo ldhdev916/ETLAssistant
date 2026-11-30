@@ -65,9 +65,10 @@ class EtlTools(private val context: Context, private val tokenStore: TokenStore)
     }
 
     private fun etlTools(): JSONArray = JSONArray()
-        .put(tool("etl_digest", "마감 임박(미제출) 과제, 누락 과제, 최근 공지를 한 번에 요약한다. 시간은 KST.",
+        .put(tool("etl_digest", "마감 임박(미제출) 과제, 누락 과제, 최근 공지를 한 번에 요약한다. 시간은 KST. 사용자가 앱에서 숨긴 과제는 빼고 hidden_count로 개수만 준다.",
             schema(Triple("days", "integer", "마감 임박으로 볼 기간(일). 기본 7"),
-                Triple("ann_days", "integer", "최근 공지로 볼 기간(일). 기본 1"))))
+                Triple("ann_days", "integer", "최근 공지로 볼 기간(일). 기본 1"),
+                Triple("include_hidden", "boolean", "사용자가 숨긴 과제도 hidden=true로 함께 볼지. 기본 false"))))
         .put(tool("etl_courses", "수강 과목 목록과 과목 ID, 현재 점수. 이번 학기 과목이 먼저 오고 current=true로 표시된다. 지난 학기 과목도 current=false로 함께 온다(과목 ID를 지정하면 지난 학기도 조회할 수 있다).", schema()))
         .put(tool("etl_assignments", "이번 학기 모든 강의의 과제 중 기간 안에 마감인 것을 마감순으로 한 번에 돌려준다(제출 여부, 누락, 점수, 남은 시간 포함). \"이번 주 마감\", \"다음 주 과제\", \"N일 안에 마감\" 같은 질문에 먼저 쓴다. 이번 주는 KST 월요일 00:00~일요일 23:59.",
             JSONObject().put("type", "object").put("properties", JSONObject()
@@ -77,7 +78,8 @@ class EtlTools(private val context: Context, private val tokenStore: TokenStore)
                 .put("include_submitted", JSONObject().put("type", "boolean").put("description", "이미 제출한 과제도 포함할지. 기본 true"))
                 .put("status", JSONObject().put("type", "string").put("enum", JSONArray(Queries.STATUSES))
                     .put("description", "주면 기간 대신 상태로 고른다: upcoming(미제출·마감 전, days일 이내), missing(마감 지난 미제출), submitted(제출 완료), all(전부). 특정 과목의 전체 과제는 status=all과 course_id"))
-                .put("course_id", JSONObject().put("type", "integer").put("description", "이 과목만(지난 학기 과목도 가능)")))
+                .put("course_id", JSONObject().put("type", "integer").put("description", "이 과목만(지난 학기 과목도 가능)"))
+                .put("include_hidden", JSONObject().put("type", "boolean").put("description", "사용자가 앱에서 숨긴 과제(나와 관계없는 과제)도 hidden=true로 함께 볼지. 기본 false면 빼고 hidden_count만 준다")))
                 .put("required", JSONArray())))
         .put(tool("etl_announcements", "공지(Canvas 공지). 최근 days일, 최신순. 과목을 지정하면 그 과목만. 교수가 마감·보강·휴강을 공지 본문에만 적는 경우가 있다. 과목 메뉴의 '게시판' 글은 etl_boards로 따로 본다.",
             schema(Triple("days", "integer", "최근 며칠(1~60). 기본 7"), Triple("course_id", "integer", "이 과목만(선택)"))))
@@ -182,15 +184,16 @@ class EtlTools(private val context: Context, private val tokenStore: TokenStore)
             WritePolicy.operation(name)?.let { WritePolicySettings(context).requireEnabled(it.scope) }
             val out: Any = when (name) {
                 in calendar.names -> calendar.call(name, args)
-                "etl_digest" -> digest(client(), args.optInt("days", 7).coerceIn(1, 60), args.optInt("ann_days", 1).coerceIn(1, 30))
+                "etl_digest" -> hiddenApplied(digest(client(), args.optInt("days", 7).coerceIn(1, 60), args.optInt("ann_days", 1).coerceIn(1, 30)),
+                    listOf("upcoming", "missing"), args)
                 "etl_courses" -> Queries.coursesResult(client().getAll(CourseAssignments.COURSES_PATH))
-                "etl_assignments" -> if (args.has("status")) statusAssignments(client(), args) else assignments(
+                "etl_assignments" -> hiddenApplied(if (args.has("status")) statusAssignments(client(), args) else assignments(
                     client(),
                     AssignmentQuery.Range.parse(args.optString("range", "this_week")),
                     args.optInt("days", 7),
                     args.optBoolean("include_submitted", true),
                     optId(args, "course_id"),
-                )
+                ), listOf("assignments"), args)
                 "etl_announcements" -> announcements(client(), args.optInt("days", Queries.DEFAULT_ANNOUNCEMENT_DAYS), optId(args, "course_id"))
                 "etl_grades" -> grades(client(), optId(args, "course_id"))
                 "etl_files" -> files(client(), id(args, "course_id"))
@@ -576,6 +579,11 @@ class EtlTools(private val context: Context, private val tokenStore: TokenStore)
     private fun currentCourses(c: EtlClient): List<JSONObject> = CourseAssignments.currentCourses(c)
 
     private fun optId(args: JSONObject, key: String): Long? = if (!args.has(key) || args.isNull(key)) null else id(args, key)
+
+    /** 사용자가 앱에서 숨긴 과제(2026-11-30)를 기본 목록에서 빼고 hidden_count를 붙인다. include_hidden=true면 hidden=true로 함께. */
+    private fun hiddenApplied(out: JSONObject, arrays: List<String>, args: JSONObject): JSONObject =
+        runCatching { kr.snu.etlassistant.notify.HiddenAssignmentStore(context).load() }.getOrNull()
+            ?.applyToResult(out, arrays, args.optBoolean("include_hidden", false)) ?: out
 
     private fun statusAssignments(c: EtlClient, args: JSONObject): JSONObject {
         val now = Instant.now()

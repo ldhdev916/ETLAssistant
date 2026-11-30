@@ -38,12 +38,29 @@ data class CourseFilter(
     val names: Map<Long, String> = emptyMap(),
     /** 시간표·오늘 수업에서도 숨긴 과목 ID. [CourseMode.HIDE]인 과목에서만 뜻이 있다. */
     val hideTimetable: Set<Long> = emptySet(),
+    /**
+     * 사용자가 하나씩 숨긴 eTL 과제(2026-11-30, [kr.snu.etlassistant.etl.HiddenAssignments], 저장은 [HiddenAssignmentStore]).
+     * 과목 모드와 별개로 내 일정·마감 알림·브리핑·위젯·캘린더에서 빠진다. 성적·제출 점검 알림은 그대로 보낸다.
+     */
+    val hiddenItems: kr.snu.etlassistant.etl.HiddenAssignments = kr.snu.etlassistant.etl.HiddenAssignments(),
 ) {
     fun mode(courseId: Long?): CourseMode = if (courseId == null || courseId <= 0) CourseMode.SHOW else modes[courseId] ?: CourseMode.SHOW
     fun muted(courseId: Long?): Boolean = mode(courseId) != CourseMode.SHOW
     fun hidden(courseId: Long?): Boolean = mode(courseId) == CourseMode.HIDE
 
     val isEmpty: Boolean get() = modes.values.all { it == CourseMode.SHOW }
+
+    /** 사용자가 이 과제를 하나만 숨겼는가(과목 숨기기와 별개). 내 마감(과목 ID −1)은 대상이 아니다. */
+    fun hiddenItem(a: AssignmentItem): Boolean = hiddenItems.has(a.courseId, a.assignmentId)
+
+    /** 목록·캘린더에서 뺄 과제: 숨긴 과목이거나 하나만 숨긴 과제. */
+    fun hides(a: AssignmentItem): Boolean = hidden(a.courseId) || hiddenItem(a)
+
+    /** 마감 알림에서 뺄 과제: 끈·숨긴 과목이거나 하나만 숨긴 과제. */
+    fun silences(a: AssignmentItem): Boolean = muted(a.courseId) || hiddenItem(a)
+
+    /** 과목도 과제도 아무것도 걸러지지 않는가. */
+    private val noFilter: Boolean get() = isEmpty && hiddenItems.isEmpty()
     val mutedCount: Int get() = modes.values.count { it == CourseMode.MUTE }
     val hiddenCount: Int get() = modes.values.count { it == CourseMode.HIDE }
     val timetableHiddenCount: Int get() = modes.count { it.value == CourseMode.HIDE && it.key in hideTimetable }
@@ -54,10 +71,10 @@ data class CourseFilter(
      */
     fun with(course: CourseRef, mode: CourseMode, hideFromTimetable: Boolean = true): CourseFilter = when {
         course.id <= 0 -> this
-        mode == CourseMode.SHOW -> CourseFilter(modes - course.id, names - course.id, hideTimetable - course.id)
-        mode == CourseMode.HIDE -> CourseFilter(modes + (course.id to mode), names + (course.id to course.name),
-            if (hidden(course.id)) hideTimetable else if (hideFromTimetable) hideTimetable + course.id else hideTimetable - course.id)
-        else -> CourseFilter(modes + (course.id to mode), names + (course.id to course.name), hideTimetable - course.id)
+        mode == CourseMode.SHOW -> copy(modes = modes - course.id, names = names - course.id, hideTimetable = hideTimetable - course.id)
+        mode == CourseMode.HIDE -> copy(modes = modes + (course.id to mode), names = names + (course.id to course.name),
+            hideTimetable = if (hidden(course.id)) hideTimetable else if (hideFromTimetable) hideTimetable + course.id else hideTimetable - course.id)
+        else -> copy(modes = modes + (course.id to mode), names = names + (course.id to course.name), hideTimetable = hideTimetable - course.id)
     }
 
     /** 숨긴 과목의 "시간표·오늘 수업에서도 숨기기" 켜고 끄기. 숨긴 과목이 아니면 그대로. */
@@ -66,17 +83,17 @@ data class CourseFilter(
 
     // ---- 과제·공지 --------------------------------------------------------------
 
-    /** 알림 대상만(끈 과목·숨긴 과목 제외). */
-    fun alertable(s: Snapshot): Snapshot = if (isEmpty) s else
-        s.copy(assignments = s.assignments.filter { !muted(it.courseId) }, announcements = s.announcements.filter { !muted(it.courseId) })
+    /** 알림 대상만(끈 과목·숨긴 과목·숨긴 과제 제외). */
+    fun alertable(s: Snapshot): Snapshot = if (noFilter) s else
+        s.copy(assignments = s.assignments.filter { !silences(it) }, announcements = s.announcements.filter { !muted(it.courseId) })
 
-    /** 끈 과목·숨긴 과목 것만(중복 방지 키를 조용히 기록하는 데 쓴다). */
+    /** 끈 과목·숨긴 과목·숨긴 과제 것만(중복 방지 키를 조용히 기록하는 데 쓴다). */
     fun mutedPart(s: Snapshot): Snapshot =
-        s.copy(assignments = s.assignments.filter { muted(it.courseId) }, announcements = s.announcements.filter { muted(it.courseId) }, errors = emptyList())
+        s.copy(assignments = s.assignments.filter { silences(it) }, announcements = s.announcements.filter { muted(it.courseId) }, errors = emptyList())
 
     /** 목록·브리핑용(숨긴 과목 제외). 숨긴 과목의 조회 오류(`강의명: …`)도 뺀다. */
     fun visible(s: Snapshot): Snapshot {
-        if (hiddenCount == 0) return s
+        if (hiddenCount == 0) return if (hiddenItems.isEmpty()) s else s.copy(assignments = visibleAssignments(s.assignments))
         val hiddenNames = modes.filterValues { it == CourseMode.HIDE }.keys.mapNotNull { names[it] }.toSet() +
             s.assignments.filter { hidden(it.courseId) }.map { it.courseName }
         return s.copy(
@@ -87,7 +104,7 @@ data class CourseFilter(
     }
 
     fun visibleAssignments(items: List<AssignmentItem>): List<AssignmentItem> =
-        if (hiddenCount == 0) items else items.filter { !hidden(it.courseId) }
+        if (hiddenCount == 0 && hiddenItems.isEmpty()) items else items.filter { !hides(it) }
 
     // ---- 수업 -------------------------------------------------------------------
 
@@ -146,7 +163,7 @@ object CourseMute {
         filter: CourseFilter,
         zone: ZoneId = ZoneId.systemDefault(),
     ): Plan {
-        if (filter.isEmpty) return NotificationPlanner.plan(snapshot, state, now, settings, zone)
+        if (filter.isEmpty && filter.hiddenItems.isEmpty()) return NotificationPlanner.plan(snapshot, state, now, settings, zone)
         val main = NotificationPlanner.plan(filter.alertable(snapshot), state, now, settings, zone)
         val muted = NotificationPlanner.plan(filter.mutedPart(snapshot), state, now, settings, zone)
         val silent = (main.silentKeys + muted.silentKeys + muted.notices.flatMap { it.firedKeys }).distinct()
@@ -247,7 +264,8 @@ class CourseFilterStore(context: Context) {
     private val prefs = app.getSharedPreferences("course_filter", Context.MODE_PRIVATE)
 
     @Synchronized fun loadAll(): CourseFilterLogic.Stored = CourseFilterLogic.fromJson(prefs.getString("state", null))
-    fun load(): CourseFilter = loadAll().filter
+    /** 과목 모드 + 하나씩 숨긴 과제([HiddenAssignmentStore]). 화면·알림·위젯·캘린더가 모두 이것으로 거른다. */
+    fun load(): CourseFilter = loadAll().filter.copy(hiddenItems = runCatching { HiddenAssignmentStore(app).load() }.getOrDefault(kr.snu.etlassistant.etl.HiddenAssignments()))
 
     @Synchronized fun setMode(course: CourseRef, mode: CourseMode) {
         val s = loadAll()

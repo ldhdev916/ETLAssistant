@@ -97,6 +97,8 @@ object AssignmentWatch {
      * 내 마감(강의 ID −1)은 보지 않는다. 이번에 못 본 과제(조회 실패한 강의 등)는 기록을 남겨 다음에 "새 과제"가 되지 않게 한다.
      * 과제가 하나도 오지 않고 오류만 있으면 상태를 바꾸지 않는다(빈 결과로 기준선을 다시 잡지 않는다).
      * [muted]인 과목(과목별 알림 끄기)은 알리지 않지만 기록은 갱신한다(다시 켰을 때 그동안의 변경이 몰려오지 않게).
+     * [hiddenItem]: 사용자가 하나만 숨긴 과제(2026-11-30). 새 과제·마감 변경은 알리지 않고 기록만 갱신하며,
+     * 성적·성적 통계·제출 점검은 그대로 알린다(점수 확인용 과제를 숨겨도 성적은 봐야 한다).
      *
      * 제출 직후 점검: 새 제출·다시 제출(제출 시각이 바뀜)에 문제가 있으면 [Channel.SUBMIT](팝업)으로 알린다(키 [submitKey]).
      * 문제가 없으면(늦음만 있는 제출 포함) [submitOk]일 때 [Channel.SUBMIT_OK]로 조용히 "제출 확인됐어요"를 보낸다(2026-11-24).
@@ -111,6 +113,7 @@ object AssignmentWatch {
         changes: Boolean = true,
         submits: Boolean = false,
         submitOk: Boolean = false,
+        hiddenItem: (AssignmentItem) -> Boolean = { false },
     ): Pair<WatchState, List<Notice>> {
         val items = snapshot.assignments.filter { it.courseId != MyDeadlines.COURSE_ID }
         if (items.isEmpty() && snapshot.errors.isNotEmpty()) return prev to emptyList()
@@ -157,7 +160,7 @@ object AssignmentWatch {
         for ((k, r) in prev.records) if (k !in records) records[k] = r
         val state = WatchState(true, records, submitInitialized = true, statsInitialized = true)
         if (!changes) events.clear()
-        events.removeAll { muted(it.item.courseId) }
+        events.removeAll { muted(it.item.courseId) || (hiddenItem(it.item) && (it.kind == "새 과제" || it.kind == "마감 변경")) }
         val submitNotices = submitEvents.sortedBy { it.submittedAt }.map { if (it.check?.problems.isNullOrEmpty()) submitOkNotice(it) else submitNotice(it) }
         if (events.isEmpty()) return state to submitNotices
 
@@ -172,6 +175,7 @@ object AssignmentWatch {
                     bigText = e.extra?.let { NoticeText.cut(e.line, NoticeText.LINE_MAX) + "\n" + it },
                     url = NoticeText.assignmentUrl(e.item),
                     tag = e.tag,
+                    hide = e.item.takeIf { e.kind == "새 과제" || e.kind == "마감 변경" }?.let { HiddenAssignmentStore.of(it, 0L) },
                 )
             } + submitNotices
         }

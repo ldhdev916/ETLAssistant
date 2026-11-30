@@ -97,6 +97,19 @@ import kr.snu.etlassistant.notify.MyDeadline
 import kr.snu.etlassistant.notify.MyDeadlineStore
 import kr.snu.etlassistant.notify.MyDeadlines
 import kr.snu.etlassistant.notify.MyRepeat
+import kr.snu.etlassistant.notify.HiddenAssignmentStore
+import kr.snu.etlassistant.etl.HiddenAssignment
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import kr.snu.etlassistant.notify.NotifyScheduler
 import kr.snu.etlassistant.notify.NotifySettingsStore
 import java.time.DayOfWeek
@@ -153,6 +166,10 @@ class MyDeadlinesActivity : AppCompatActivity() {
                 hideDone = hideDone,
                 hiddenCourses = courseFilter.hiddenCount,
                 onHiddenCourses = { startActivity(Intent(this, CourseAlertsActivity::class.java)) },
+                // 나와 관계없는 과제 숨기기(2026-11-30): 지금 받아 둔 과제 중 숨긴 것만 목록에 보인다.
+                hiddenAssignments = courseFilter.hiddenItems.listed(cached?.assignments.orEmpty().map { kr.snu.etlassistant.etl.HiddenAssignments.key(it.courseId, it.assignmentId) }.toSet()),
+                onHide = { a -> HiddenAssignmentStore(this).hide(a); reload() },
+                onUnhide = { cid, aid -> HiddenAssignmentStore(this).unhide(cid, aid); reload() },
                 alertsOn = remember { NotifySettingsStore(this).load().deadlineAlerts },
                 mineTotal = mine.size,
                 initialDeadline = draftExisting ?: remember { kr.snu.etlassistant.notify.MyDeadlines.findByItemId(store.load(), intent.getLongExtra(kr.snu.etlassistant.widget.HomeWidgets.EXTRA_DEADLINE_ID, Long.MIN_VALUE)) },
@@ -379,6 +396,9 @@ private fun AgendaScreen(
     hiddenCourses: Int,
     onHiddenCourses: () -> Unit,
     alertsOn: Boolean,
+    hiddenAssignments: List<HiddenAssignment> = emptyList(),
+    onHide: (kr.snu.etlassistant.notify.AssignmentItem) -> Unit = {},
+    onUnhide: (courseId: Long, assignmentId: Long) -> Unit = { _, _ -> },
     mineTotal: Int,
     initialDeadline: MyDeadline?,
     onFilter: (Agenda.Filter) -> Unit,
@@ -410,6 +430,11 @@ private fun AgendaScreen(
         var adding by remember { mutableStateOf(false) }
         var deleting by remember { mutableStateOf<MyDeadline?>(null) }
         var showOverdue by rememberSaveable { mutableStateOf(false) }
+        // 방금 숨긴 과제(되돌리기 막대)와 "숨긴 과제" 목록 창.
+        var undo by remember { mutableStateOf<kr.snu.etlassistant.notify.AssignmentItem?>(null) }
+        var showHidden by remember { mutableStateOf(false) }
+        LaunchedEffect(undo) { if (undo != null) { delay(6_000); undo = null } }
+        fun hideOf(r: Agenda.Row): (() -> Unit)? = r.assignment?.takeIf { it.courseId > 0 }?.let { a -> { onHide(a); undo = a } }
         fun openRow(r: Agenda.Row) {
             when {
                 // 반복 마감은 회차가 아니라 반복 전체를 고친다.
@@ -419,7 +444,8 @@ private fun AgendaScreen(
             }
         }
 
-        Column(Modifier.fillMaxSize().background(c.backgroundNeutralPrimary).systemBarsPadding().imePadding()) {
+        Box(Modifier.fillMaxSize().background(c.backgroundNeutralPrimary)) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "뒤로", tint = c.foregroundNeutralPrimary) }
                 Text("내 일정", style = t.title2Bold, color = c.foregroundNeutralPrimary, modifier = Modifier.padding(start = 4.dp).weight(1f))
@@ -454,7 +480,8 @@ private fun AgendaScreen(
                     }
                     items(schedule.overdue, key = { "overdue-${it.id}" }) { r ->
                         AgendaRow(r, now, onClick = { openRow(r) }, onToggleDone = { r.mine?.let(onToggleDone) }, onDelete = { deleting = r.mine },
-                            onCheck = r.assignment?.takeIf { it.submitted }?.let { a -> { onCheckSubmission(a) } }, onAddToCalendar = { onAddToCalendar(r) })
+                            onCheck = r.assignment?.takeIf { it.submitted }?.let { a -> { onCheckSubmission(a) } }, onAddToCalendar = { onAddToCalendar(r) },
+                            onHide = hideOf(r))
                     }
                 }
                 for ((isUpcoming, groups) in listOf(true to schedule.upcoming, false to schedule.later)) {
@@ -484,12 +511,58 @@ private fun AgendaScreen(
                         }
                         items(g.rows, key = { it.id }) { r ->
                             AgendaRow(r, now, onClick = { openRow(r) }, onToggleDone = { r.mine?.let(onToggleDone) }, onDelete = { deleting = r.mine },
-                            onCheck = r.assignment?.takeIf { it.submitted }?.let { a -> { onCheckSubmission(a) } }, onAddToCalendar = { onAddToCalendar(r) })
+                            onCheck = r.assignment?.takeIf { it.submitted }?.let { a -> { onCheckSubmission(a) } }, onAddToCalendar = { onAddToCalendar(r) },
+                            onHide = hideOf(r))
                         }
                     }
                 }
-                item { Spacer(Modifier.height(24.dp)) }
+                // 사용자가 숨긴 eTL 과제(지금 받아 둔 과제 중). 누르면 목록 창에서 다시 보이게 할 수 있다.
+                if (hiddenAssignments.isNotEmpty()) item(key = "hidden-assignments") {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+                        WantedTextButton(text = "숨긴 과제 ${hiddenAssignments.size}개", onClick = { showHidden = true },
+                            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "숨긴 과제 ${hiddenAssignments.size}개 보기"; role = Role.Button })
+                    }
+                }
+                item { Spacer(Modifier.height(if (undo != null) 72.dp else 24.dp)) }
             }
+        }
+        undo?.let { a ->
+            Row(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp)).background(c.foregroundNeutralPrimary).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("숨겼어요", style = t.body2Medium, color = c.backgroundNeutralPrimary, modifier = Modifier.weight(1f))
+                WantedTextButton(text = "되돌리기", onClick = { onUnhide(a.courseId, a.assignmentId); undo = null },
+                    modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "'${a.name}' 숨기기 되돌리기"; role = Role.Button })
+            }
+        }
+        }
+        if (showHidden) {
+            AlertDialog(
+                onDismissRequest = { showHidden = false },
+                containerColor = c.backgroundNeutralPrimary,
+                title = { Text("숨긴 과제", style = t.headline2Bold, color = c.foregroundNeutralPrimary) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("이 과제들은 내 일정·마감 알림·브리핑·위젯·캘린더에서 빠져요. 성적 알림은 그대로 와요. eTL에는 아무것도 바뀌지 않아요.",
+                            style = t.caption1Regular, color = c.foregroundNeutralSecondary)
+                        if (hiddenAssignments.isEmpty()) Text("숨긴 과제가 없어요", style = t.body2Regular, color = c.foregroundNeutralSecondary)
+                        for (h in hiddenAssignments) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(h.name.ifBlank { "(제목 없음)" }, style = t.body2Medium, color = c.foregroundNeutralPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(listOf(kr.snu.etlassistant.etl.TimetableLogic.shortName(h.courseName),
+                                        h.due?.let { "마감 " + myDeadlineLabel(Instant.ofEpochMilli(it)) } ?: "마감일 없음").filter { it.isNotBlank() }.joinToString(" · "),
+                                        style = t.caption1Regular, color = c.foregroundNeutralSecondary)
+                                }
+                                DialogButton("다시 보이기") { onUnhide(h.courseId, h.assignmentId) }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { DialogButton("닫기") { showHidden = false } },
+            )
         }
 
         if (adding || editing != null || draft != null) {
@@ -599,14 +672,24 @@ private fun DeadlineEmptyText(text: String) {
 }
 
 @Composable
-private fun AgendaRow(r: Agenda.Row, now: Instant, onClick: () -> Unit, onToggleDone: () -> Unit, onDelete: () -> Unit, onCheck: (() -> Unit)? = null, onAddToCalendar: () -> Unit = {}) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun AgendaRow(r: Agenda.Row, now: Instant, onClick: () -> Unit, onToggleDone: () -> Unit, onDelete: () -> Unit, onCheck: (() -> Unit)? = null, onAddToCalendar: () -> Unit = {},
+    /** eTL 과제 줄이면 "나와 관계없는 과제로 숨기기"(2026-11-30). 길게 누르거나 ⋮ 메뉴로 연다. */
+    onHide: (() -> Unit)? = null) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val clickable = r.mine != null || r.url != null || r.calendar != null
     val label = when { r.mine != null -> "고치기"; r.calendar != null -> "캘린더에서 열기"; else -> "eTL에서 열기" }
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surfaceNeutralSecondary)
-            .then(if (clickable) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick) else Modifier)
+            .then(when {
+                onHide != null -> Modifier.combinedClickable(role = Role.Button, onClickLabel = label, onLongClickLabel = "숨기기 메뉴",
+                    onLongClick = { menu = true }, onClick = { if (clickable) onClick() })
+                    .semantics { customActions = listOf(CustomAccessibilityAction("나와 관계없는 과제로 숨기기") { onHide(); true }) }
+                clickable -> Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                else -> Modifier
+            })
             .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -654,6 +737,20 @@ private fun AgendaRow(r: Agenda.Row, now: Instant, onClick: () -> Unit, onToggle
         if (r.mine != null) {
             IconButton(onClick = onDelete, modifier = Modifier.semantics { contentDescription = "'${r.title}' 지우기" }) {
                 Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = c.foregroundNeutralSecondary, modifier = Modifier.size(20.dp))
+            }
+        }
+        if (onHide != null) {
+            Box {
+                IconButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "'${r.title}' 더보기" }) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = c.foregroundNeutralSecondary, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.backgroundNeutralPrimary) {
+                    DropdownMenuItem(
+                        text = { Text("나와 관계없는 과제로 숨기기", style = t.body1Regular, color = c.foregroundNeutralPrimary) },
+                        leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null, tint = c.foregroundNeutralSecondary) },
+                        onClick = { menu = false; onHide() },
+                    )
+                }
             }
         }
     }

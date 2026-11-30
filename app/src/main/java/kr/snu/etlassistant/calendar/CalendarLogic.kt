@@ -208,7 +208,7 @@ object CalendarLogic {
         val out = mutableListOf<CalItem>()
         if (settings.includeEtl && assignments != null) {
             assignments.asSequence()
-                .filter { it.courseId > 0 && !courses.hidden(it.courseId) }
+                .filter { it.courseId > 0 && !courses.hides(it) }
                 .filter { it.due != null && !it.due.isBefore(from) }
                 .filter { settings.includeDone || !it.submitted }
                 .mapNotNull(::etlItem)
@@ -545,7 +545,7 @@ object CalendarLogic {
         }
         if (settings.includeEtl) {
             assignments.asSequence()
-                .filter { it.courseId > 0 && !courses.hidden(it.courseId) }
+                .filter { it.courseId > 0 && !courses.hides(it) }
                 .filter { it.due != null && !it.due.isBefore(from) }
                 .filter { settings.includeDone || !it.submitted }
                 .sortedBy { it.due }
