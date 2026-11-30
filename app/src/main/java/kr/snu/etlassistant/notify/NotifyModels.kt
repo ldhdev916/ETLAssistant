@@ -50,6 +50,10 @@ data class AnnouncementItem(
      * 확인 작업이 성적 통계에 저장하고 알림에 한 줄을 붙인다. 아니면 "통계 저장" 버튼으로 비서에게 맡긴다.
      */
     val parsedStats: kr.snu.etlassistant.etl.ScoreStatsParser.Result? = null,
+    /** 성적 글에 붙은 xlsx·csv 첨부(2026-11-30). 확인 작업이 받아 읽고 바로 지운다([GradeFileSync]). */
+    val gradeFiles: List<kr.snu.etlassistant.etl.GradeFileRef> = emptyList(),
+    /** 이번 확인에서 성적 파일로 저장한 항목(알림의 "통계 저장됨" 줄용, 저장되지 않는 메모리 값). */
+    val fileStats: List<kr.snu.etlassistant.etl.ScoreStatEntry> = emptyList(),
 )
 
 /** 한 번 조회한 결과. */

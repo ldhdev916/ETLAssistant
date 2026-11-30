@@ -158,8 +158,12 @@ object SnapshotFetcher {
                     // 성적 공지의 분포 말(Q1·평균 등)은 본문 뒤쪽에 있기도 해서 본문 전체로 본다(표 칸은 " | "로 나눈다).
                 ).let { item ->
                     val full = kr.snu.etlassistant.etl.ScoreStatsParser.textFromHtml(a.str("message"))
-                    if (!Queries.mayHaveScoreStats(a.str("title"), full)) item
-                    else item.copy(scoreStats = true, parsedStats = kr.snu.etlassistant.etl.ScoreStatsParser.parse(a.str("title"), full))
+                    // 학생별 점수가 든 성적 파일(xlsx·csv) 첨부는 확인 작업이 받아 읽는다(2026-11-30).
+                    val files = kr.snu.etlassistant.etl.GradeFiles.fromCanvas(a.optJSONArray("attachments"))
+                        .takeIf { it.isNotEmpty() && kr.snu.etlassistant.etl.GradeFiles.looksLikeGrades(a.str("title"), full) }.orEmpty()
+                    val withFiles = if (files.isEmpty()) item else item.copy(gradeFiles = files)
+                    if (!Queries.mayHaveScoreStats(a.str("title"), full)) withFiles
+                    else withFiles.copy(scoreStats = true, parsedStats = kr.snu.etlassistant.etl.ScoreStatsParser.parse(a.str("title"), full))
                 }
             }
     }

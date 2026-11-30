@@ -12,7 +12,9 @@ import java.time.Instant
 
 /** 성적 화면에서 현재 학기 게시판의 성적 공지를 읽는다. 본문은 데이터로만 파싱하며 실행하지 않는다. */
 object BoardScoreStats {
-    data class Result(val entries: List<ScoreStatEntry>, val errors: List<String>)
+    /** [files]: 성적 글에 붙은 xlsx·csv(받기·읽기는 [GradeFileSync]). */
+    data class Result(val entries: List<ScoreStatEntry>, val errors: List<String>,
+                      val files: List<Pair<kr.snu.etlassistant.etl.GradeFileSource, kr.snu.etlassistant.etl.GradeFileRef>> = emptyList())
     private val CANDIDATE = Regex("성적|점수|채점|통계|분포|결과|\\bgrades?\\b|\\bscores?\\b|\\bresults?\\b|\\bQ[123]\\b", RegexOption.IGNORE_CASE)
     private val NOTICE_BOARD = Regex("공지|notice|announcement", RegexOption.IGNORE_CASE)
     private const val MAX_PAGES = 10
@@ -39,6 +41,7 @@ object BoardScoreStats {
     ): Result {
         val entries = mutableListOf<ScoreStatEntry>()
         val errors = mutableListOf<String>()
+        val files = mutableListOf<Pair<kr.snu.etlassistant.etl.GradeFileSource, kr.snu.etlassistant.etl.GradeFileRef>>()
         for (course in courses) {
             try {
                 val list = boards(course.id).optJSONArray("boards") ?: JSONArray()
@@ -66,7 +69,11 @@ object BoardScoreStats {
                                 if (budget <= 0) { partial = true; break@pages }
                                 budget--
                                 try {
-                                    entries += parse(course, bid, pid, post(course.id, bid, pid), assignments, now)
+                                    val body = post(course.id, bid, pid)
+                                    entries += parse(course, bid, pid, body, assignments, now)
+                                    kr.snu.etlassistant.etl.GradeFiles.fromBoard(body.optJSONArray("attachments")).forEach { f ->
+                                        files += kr.snu.etlassistant.etl.GradeFileSource(course.id, course.name, "board", pid, bid, body.optString("title")) to f
+                                    }
                                 } catch (e: EtlAuthException) { throw e
                                 } catch (_: EtlException) { errors += "${course.name}: 성적 게시글을 읽지 못했어요" }
                             }
@@ -84,7 +91,7 @@ object BoardScoreStats {
                 if (e.kind != "no-board") errors += "${course.name}: 게시판을 읽지 못했어요"
             }
         }
-        return Result(entries.distinctBy { it.id }, errors.distinct())
+        return Result(entries.distinctBy { it.id }, errors.distinct(), files.distinctBy { (s, f) -> s.tag + f.fileId })
     }
 
     internal fun candidate(p: JSONObject): Boolean =

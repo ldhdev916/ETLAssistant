@@ -30,6 +30,7 @@ import java.time.ZonedDateTime
  *
  *   adb shell am broadcast -n kr.snu.etlassistant.phase0/kr.snu.etlassistant.debug.ScoreStatsProbeReceiver [--ez all_terms true]
  *   adb shell am broadcast -n …/kr.snu.etlassistant.debug.ScoreStatsProbeReceiver --ez boards true [--es course 제어] [--ez all_terms true]
+ *   adb shell am broadcast -n …/kr.snu.etlassistant.debug.ScoreStatsProbeReceiver --ez files true   (성적 파일 xlsx·csv: 개수·열 이름·찾기 결과만)
  *   adb logcat -s ScoreProbe
  */
 class ScoreStatsProbeReceiver : BroadcastReceiver() {
@@ -38,11 +39,12 @@ class ScoreStatsProbeReceiver : BroadcastReceiver() {
         val allTerms = intent.getBooleanExtra("all_terms", false)
         val shape = intent.getBooleanExtra("shape", false)
         val boards = intent.getBooleanExtra("boards", false)
+        val files = intent.getBooleanExtra("files", false)
         val course = intent.getStringExtra("course")?.trim()?.takeIf { it.isNotEmpty() }
         val app = context.applicationContext
         Thread {
             try {
-                if (boards) probeBoards(app, allTerms, course) else probe(app, allTerms, shape)
+                if (files) probeFiles(app) else if (boards) probeBoards(app, allTerms, course) else probe(app, allTerms, shape)
             } catch (e: Throwable) {
                 Log.i(TAG, "error: ${e.javaClass.simpleName}")
             } finally {
@@ -88,6 +90,24 @@ class ScoreStatsProbeReceiver : BroadcastReceiver() {
         result.entries.filter { picked(it.courseName) }.forEach { e ->
             Log.i(TAG, "게시판 집계 · ${e.courseName} · ${e.title} · ${ScoreStats.statsText(e.stats)}")
         }
+    }
+
+    /**
+     * 성적 파일 처리 검증(`--ez files true`): 공지 120일·게시판의 성적 글 첨부(xlsx·csv)를 앱과 같은 경로로 받아 읽고 저장한다(처리 기록 무시).
+     * 로그에는 파일 수, 열 이름(시험 키), 인원 수 여부 없이 찾기 결과(FOUND/NOT_FOUND/…)와 후보 수만 남긴다. 점수·학번·이름은 남기지 않는다.
+     */
+    private fun probeFiles(context: Context) {
+        val token = TokenStore(context).load()
+        if (token.isNullOrEmpty()) { Log.i(TAG, "토큰 없음"); return }
+        val client = EtlClient(token)
+        val snapshot = kr.snu.etlassistant.notify.SnapshotFetcher.fetch(client, java.time.Instant.now(), announcementDays = 120)
+        val annFiles = snapshot.announcements.flatMap { a -> a.gradeFiles.map { kr.snu.etlassistant.etl.GradeFileSource(a.courseId, a.courseName, "ann", a.id, null, a.title) to it } }
+        val board = kr.snu.etlassistant.notify.BoardScoreStats.fetch(kr.snu.etlassistant.etl.BoardClient(client, kr.snu.etlassistant.etl.BoardSession.ownerOf(token)),
+            snapshot.courses, snapshot.assignments, snapshot.takenAt)
+        Log.i(TAG, "성적 파일 · 공지 ${annFiles.size}개 · 게시판 ${board.files.size}개 · 학번 직접 입력 필요=${kr.snu.etlassistant.notify.StudentIdStore(context).needsManual}")
+        val saved = kr.snu.etlassistant.notify.GradeFileSync.process(context, token, annFiles + board.files, snapshot.assignments, snapshot.takenAt,
+            limit = 20, force = true) { src, r -> Log.i(TAG, "파일 · ${src.courseName} · ${src.type} · ${kr.snu.etlassistant.notify.GradeFileSync.probe(r)}") }
+        Log.i(TAG, "저장 ${saved.size}개(내 점수 ${saved.count { it.myScore != null }}개) · 보류 ${kr.snu.etlassistant.notify.GradeFileStore(context).pending().size}개")
     }
 
     private fun probe(context: Context, allTerms: Boolean, shape: Boolean) {

@@ -329,7 +329,8 @@ object NotificationPlanner {
      */
     private fun Notice.withScoreStatsAction(items: List<AnnouncementItem>, snapshot: Snapshot): Notice {
         // 기기 안에서 깔끔하게 읽힌 통계는 확인 작업이 이미 저장했다([ScoreStatsAuto]): 본문 앞에 한 줄씩 붙인다.
-        val saved = ScoreStatsAuto.lines(items.flatMap { ScoreStatsAuto.entries(it, snapshot.assignments, snapshot.takenAt.toEpochMilli()) })
+        // 성적 파일(xlsx·csv)에서 읽은 항목도 같은 줄로 붙인다(파일에서 내 행을 찾았으면 정확한 등수).
+        val saved = ScoreStatsAuto.lines(items.flatMap { ScoreStatsAuto.entries(it, snapshot.assignments, snapshot.takenAt.toEpochMilli()) + it.fileStats })
         val withLines = if (saved.isEmpty()) this else copy(bigText = (saved + listOfNotNull(bigText ?: text.takeIf { items.size > 1 })).joinToString("\n"))
         if (withLines.draft != null || withLines.prefill != null) return withLines
         val a = items.firstOrNull { (it.scoreStats || Queries.isScoreStatsAnnouncement(it.title, it.text)) && it.parsedStats?.confident != true } ?: return withLines

@@ -55,7 +55,10 @@ object NotifyRunner {
             val failure = fetched.failure
             // eTL을 실제로 조회했는가. 아니면(토큰 없음, 연결 실패) 공지 기준선·새 과제/변경 비교를 하지 않는다.
             val etlOk = !token.isNullOrEmpty() && failure == null
-            val snapshot = MyDeadlines.merge(fetched.snapshot, mine, now)
+            // 성적 글에 붙은 엑셀·CSV 성적 파일을 조용히 받아 읽고 지운다(집계·내 점수만 저장, 2026-11-30). 실패하면 다음 확인 때 다시.
+            val withGrades = if (etlOk) try { GradeFileSync.fromAnnouncements(app, token!!, fetched.snapshot, now) }
+                catch (e: EtlAuthException) { throw e } catch (_: Exception) { fetched.snapshot } else fetched.snapshot
+            val snapshot = MyDeadlines.merge(withGrades, mine, now)
             // 시험·과제 공지는 채팅 화면의 "등록 안 한 공지" 시트용으로 남겨 둔다(14일·50개, 화면을 열 때는 네트워크 없이 이것만 쓴다).
             if (etlOk) runCatching { PendingNoticeStore(app).record(fetched.snapshot.announcements, now) }
             // 토큰이 없을 때(내 마감만 확인) 공지 기준선을 잡으면, 나중에 토큰을 넣었을 때 기존 공지가 한꺼번에 알려진다.
