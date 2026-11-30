@@ -9,6 +9,8 @@ actor NativeCodexTransport: CodexTransport {
     private let continuation: AsyncStream<ChatJSON>.Continuation
     private var handle: UInt64 = 0
     private var polling: Task<Void, Never>?
+    /// 비어 있으면 20ms → 최대 250ms로 늘린다(예전에는 늘 20ms, `CodexPollBackoff`).
+    private var backoff = CodexPollBackoff()
 
     init() {
         let (stream, continuation) = AsyncStream<ChatJSON>.makeStream()
@@ -23,25 +25,35 @@ actor NativeCodexTransport: CodexTransport {
         guard handle != 0 else { throw CodexError("앱 내부 Codex를 시작하지 못했어요") }
         polling = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.drain()
-                do { try await Task.sleep(nanoseconds: 20_000_000) } catch { return }
+                // 전송기가 사라지면 끝낸다(예전에는 self가 nil이어도 20ms마다 계속 돌았다).
+                guard let delay = await self?.drainAndNextDelay() else { return }
+                do { try await Task.sleep(nanoseconds: delay) } catch { return }
             }
         }
     }
 
-    private func drain() {
-        guard handle != 0 else { return }
+    private func drainAndNextDelay() -> UInt64 {
+        backoff.next(received: drain())
+    }
+
+    /// 받은 메시지가 있었는지.
+    private func drain() -> Bool {
+        guard handle != 0 else { return false }
+        var received = false
         // Limit each batch so stop/send can run even during a fast stream.
         for _ in 0..<128 {
-            guard let pointer = ym_codex_poll(handle) else { return }
+            guard let pointer = ym_codex_poll(handle) else { return received }
+            received = true
             let text = String(cString: pointer)
             ym_codex_free_string(pointer)
             if let message = try? ChatJSON(parsing: text) { continuation.yield(message) }
         }
+        return received
     }
 
     func send(_ message: ChatJSON) async throws {
         guard handle != 0 else { throw CodexError("Codex 연결이 종료됐어요") }
+        backoff.reset()
         let result = message.jsonString.withCString { ym_codex_send(handle, $0) }
         guard result == 0 else { throw CodexError(result == 1 ? "Codex가 요청을 처리하는 중이에요. 잠시 뒤 다시 시도해 주세요" : "Codex 연결이 종료됐어요") }
     }
