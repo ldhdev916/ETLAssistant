@@ -39,7 +39,7 @@ data class AppState(
     val etlConnected: Boolean = false, val etlBusy: Boolean = false, val courses: List<Course> = emptyList(),val schoolBusy:Boolean=false,
     val models: List<ModelInfo> = emptyList(),
     val sessions: List<ChatSession> = emptyList(), val activeChatId: String = "", val visibleChatIds: List<String> = emptyList(),
-    val projects:List<Project> = listOf(Project.integrated),val activeProjectId:String="integrated",val agenda:JSONObject=JSONObject(),val school:JSONObject=JSONObject(),val approvals:JSONArray=JSONArray(),
+    val projects:List<Project> = listOf(Project.integrated),val activeProjectId:String="integrated",val agenda:JSONObject=JSONObject(),val school:JSONObject=JSONObject(),val approvals:JSONArray=JSONArray(),val meal:JSONObject=JSONObject(),
 ) { val busy get() = sessions.any { it.busy } }
 
 class AppController(val paths: AppPaths, private val vault: SecretVault = SecretVault(paths.secrets), backend: ChatBackend? = null) : AutoCloseable {
@@ -60,8 +60,9 @@ class AppController(val paths: AppPaths, private val vault: SecretVault = Secret
     val agenda=Agenda(paths.root)
     val school=SchoolFeatures(paths,materials,agenda)
     val approvals=LocalApprovals()
+    val meals=Meals(paths.root)
     val fileTools=FileTools(paths,reader,contexts)
-    private val engine = backend ?: DesktopEngine(paths, DesktopAuth(vault), DesktopTools(materials, reader, contexts, pdfs, SchoolTools(materials,school,agenda,paths,approvals){id->state.value.sessions.any {it.id==id&&it.busy}},fileTools) { listOfNotNull(vault.read("etl")) })
+    private val engine = backend ?: DesktopEngine(paths, DesktopAuth(vault), DesktopTools(materials, reader, contexts, pdfs, SchoolTools(materials,school,agenda,paths,approvals,meals){id->state.value.sessions.any {it.id==id&&it.busy}},fileTools) { listOfNotNull(vault.read("etl")) })
     private val mutable = MutableStateFlow(AppState())
     val state = mutable.asStateFlow()
     var onBrowse: (String) -> Unit = {}
@@ -90,8 +91,11 @@ class AppController(val paths: AppPaths, private val vault: SecretVault = Secret
         agenda.onChange={scope.launch {mutable.update {it.copy(agenda=agenda.snapshot())}}}
         school.onChange={scope.launch {mutable.update {it.copy(school=school.snapshot(),agenda=agenda.snapshot())}}}
         approvals.onChange={scope.launch {val pending=approvals.snapshot();val owners=(0 until pending.length()).map {pending.getJSONObject(it).getString("chatId")}.toSet();mutable.update {it.copy(approvals=pending,sessions=it.sessions.map {s->if(s.busy)s.copy(status=if(s.id in owners)"변경 확인을 기다리고 있어요" else if(s.status=="변경 확인을 기다리고 있어요")"계속 작업하고 있어요" else s.status)else s})}}}
-        mutable.update {it.copy(projects=projectStore.load(),agenda=agenda.snapshot(),school=school.snapshot())}
-        scope.launch {while(isActive){withContext(Dispatchers.IO){agenda.tick();school.tick(agenda.snapshot()).forEach {agenda.notice(it.getString("kind"),it.getString("title"),it.getString("body"))}};mutable.update {it.copy(agenda=agenda.snapshot(),school=school.snapshot())};if(System.currentTimeMillis()-(school.snapshot().optJSONObject("lastCleanup")?.optLong("at")?:0)>86400000)cleanupFiles();delay(15_000)}}
+        meals.onChange={scope.launch {mutable.update {it.copy(meal=meals.snapshot())}}}
+        mutable.update {it.copy(projects=projectStore.load(),agenda=agenda.snapshot(),school=school.snapshot(),meal=meals.snapshot())}
+        // 학식 메뉴 미리 받기: 켜져 있으면 10분마다 확인(실제 요청은 MealPlan.needsFetch가 정한 간격으로만). 알림은 아래 루프가 받아 둔 메뉴로만 보낸다.
+        scope.launch {while(isActive){withContext(Dispatchers.IO){if(meals.settings().active)runCatching {meals.refresh()}};delay(600_000)}}
+        scope.launch {while(isActive){withContext(Dispatchers.IO){agenda.tick();school.tick(agenda.snapshot()).forEach {agenda.notice(it.getString("kind"),it.getString("title"),it.getString("body"))};meals.due().forEach {agenda.notice("meal",it.title,it.bigText)}};mutable.update {it.copy(agenda=agenda.snapshot(),school=school.snapshot(),meal=meals.snapshot())};if(System.currentTimeMillis()-(school.snapshot().optJSONObject("lastCleanup")?.optLong("at")?:0)>86400000)cleanupFiles();delay(15_000)}}
         engine.onNotification = { method, params -> scope.launch { notification(method, params) } }
         engine.onClosed = { scope.launch {
             fallback.clear();inputs.clear();stopRequested.clear();loaded.clear(); turns.clear();state.value.sessions.forEach {contexts.activate(it.id,false)}
@@ -239,6 +243,8 @@ class AppController(val paths: AppPaths, private val vault: SecretVault = Secret
     }
     fun focus(id:String)=openChat(id)
     fun schoolSettings(o:JSONObject){val casual=school.settings().optBoolean("casual");school.settings(o);if(casual!=school.settings().optBoolean("casual"))loaded.clear()}
+    fun mealSettings(o:JSONObject){meals.update(o);if(meals.settings().active)refreshMeals()}
+    fun refreshMeals(force:Boolean=false){scope.launch {withContext(Dispatchers.IO){runCatching {meals.refresh(force)}}}}
     fun askAnnouncement(noticeId:String) {
         val rows=agenda.snapshot().getJSONArray("announcements");val notice=(0 until rows.length()).map {rows.getJSONObject(it)}.find {it.optString("id")==noticeId}?:return
         val course=state.value.projects.find {it.kind=="course"&&notice.optLong("courseId") in it.courseIds};val id=newChat(course?.id?:"integrated")

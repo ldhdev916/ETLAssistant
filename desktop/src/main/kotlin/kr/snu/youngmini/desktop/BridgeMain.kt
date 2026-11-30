@@ -97,6 +97,8 @@ internal fun dispatch(controller: AppController, c: JSONObject) {
         "deleteClass" -> controller.school.deleteClass(c.getLong("id"))
         "saveTimetableChange" -> controller.school.saveChange(c.getJSONObject("item"))
         "deleteTimetableChange" -> controller.school.deleteChange(c.getLong("id"))
+        "mealSettings" -> controller.mealSettings(c.getJSONObject("settings"))
+        "mealRefresh" -> controller.refreshMeals(c.optBoolean("force"))
         "saveScore" -> controller.school.saveScore(c.getJSONObject("item"))
         "deleteScore" -> controller.school.deleteScore(c.getJSONArray("ids").let {a->(0 until a.length()).map {a.getString(it)}})
         "approveWrite" -> controller.approvals.decide(c.getString("id"),c.getBoolean("approved"),controller.state.value.activeChatId)
@@ -131,5 +133,5 @@ object StateJson {
             .put("model", chat.choice.model ?: JSONObject.NULL).put("effort", chat.choice.effort ?: JSONObject.NULL).put("phase", chat.phase).put("status", chat.status)
             .put("error", chat.error ?: JSONObject.NULL).put("unread", chat.unread).put("updatedAt", chat.updatedAt)
             .put("messages", JSONArray((if (chat.id in s.visibleChatIds) chat.messages else emptyList()).map { JSONObject().put("id", it.id).put("role", it.role).put("text", it.text) })) }))
-        .put("projects",JSONArray(s.projects.map {it.json()})).put("activeProjectId",s.activeProjectId).put("agenda",s.agenda).put("school",s.school).put("approvals",s.approvals)
+        .put("projects",JSONArray(s.projects.map {it.json()})).put("activeProjectId",s.activeProjectId).put("agenda",s.agenda).put("school",s.school).put("approvals",s.approvals).put("meal",s.meal)
 }
