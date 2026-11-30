@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GitHub Release를 만들고 APK와 .sha256을 올린다(docs/release.md).
 #   GITHUB_TOKEN=… scripts/github-release.sh <버전> [본문.md]
-# 파일은 ~/shared/youngmin-v<버전>.apk(.sha256)를 쓴다(SHARED_DIR로 바꿀 수 있음).
+# APK는 ~/shared/youngmin-v<버전>.apk(SHARED_DIR), sha256은 저장소의 releases/(git 무시, SUM_DIR)에서 읽는다.
 # 토큰은 환경변수로만 받고 출력하지 않는다. draft/prerelease가 아닌 정식 릴리스로 만든다.
 set -euo pipefail
 
@@ -9,14 +9,15 @@ REPO="manig235/ETLAssistant"
 VERSION="${1:?사용법: $0 <버전> [본문.md]}"
 NOTES_FILE="${2:-}"
 SHARED_DIR="${SHARED_DIR:-$HOME/shared}"
+SUM_DIR="${SUM_DIR:-$(git rev-parse --show-toplevel)/releases}"
 TAG="v${VERSION}"
 APK="${SHARED_DIR}/youngmin-v${VERSION}.apk"
-SUM="${APK}.sha256"
+SUM="${SUM_DIR}/youngmin-v${VERSION}.apk.sha256"
 
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "버전 형식이 아니에요: $VERSION" >&2; exit 1; }
 : "${GITHUB_TOKEN:?GITHUB_TOKEN 환경변수가 필요해요}"
 [[ -f "$APK" && -f "$SUM" ]] || { echo "파일이 없어요: $APK / $SUM" >&2; exit 1; }
-(cd "$(dirname "$APK")" && sha256sum -c "$(basename "$SUM")" >/dev/null) || { echo "sha256이 맞지 않아요" >&2; exit 1; }
+[[ "$(sha256sum "$APK" | cut -d" " -f1)" == "$(cut -d" " -f1 "$SUM")" ]] || { echo "sha256이 맞지 않아요" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq가 필요해요" >&2; exit 1; }
 
 # 토큰은 curl 설정 파일(stdin)로만 넘겨 프로세스 목록·출력에 나타나지 않게 한다.

@@ -43,3 +43,6 @@ ios/NativeCodex/javascript/target/
 /ios/Youngmin/NativeCodexLicenses/
 *.p12
 *.mobileprovision
+
+# 로컬 릴리스 기록(APK sha256 등, GitHub Release에 같은 파일이 있음)
+/releases/

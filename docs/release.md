@@ -135,7 +135,7 @@
 
 - 태그: `v<versionName>` (예: `v0.1.8`). 버전 올림 커밋을 main에 push한 뒤 그 커밋에 태그를 단다.
 - 제목: `영민이 <버전>`.
-- asset: `youngmin-v<버전>.apk`와 `youngmin-v<버전>.apk.sha256`(`sha256sum` 출력 형식). `~/shared/`에 만든 것과 같은 파일.
+- asset: `youngmin-v<버전>.apk`와 `youngmin-v<버전>.apk.sha256`(`sha256sum` 출력 형식). APK는 `~/shared/`, `.sha256`은 저장소의 `releases/`(git 무시, 로컬 기록용)에 만든 것과 같은 파일. 업로드 뒤에는 GitHub Release에 같은 파일이 있으므로 로컬 `.sha256`은 지워도 된다.
 - **사용자 요청(2026-11-23): 앞으로 다운로드 파일명은 반드시 버전을 포함한다.** 릴리스 본문·채팅 안내·앱 내 업데이트의 다운로드 링크는
   `…/releases/download/v<버전>/youngmin-v<버전>.apk`를 쓴다. `scripts/github-release.sh`도 이 링크를 본문에 자동으로 넣는다.
 - 버전 없는 `youngmin.apk`는 이미 공유된 고정 링크를 위한 호환용으로만 올린다(`~/shared/youngmin.apk`, sha256 같음).
@@ -152,10 +152,10 @@ CI에는 배포 서명 키를 넣지 않으며, release APK 서명·업로드는
 ```
 ./gradlew testDebugUnitTest assembleRelease
 cp app/build/outputs/apk/release/app-release.apk ~/shared/youngmin-v0.1.8.apk
-(cd ~/shared && sha256sum youngmin-v0.1.8.apk > youngmin-v0.1.8.apk.sha256)
+mkdir -p releases && (cd ~/shared && sha256sum youngmin-v0.1.8.apk) > releases/youngmin-v0.1.8.apk.sha256
 cp ~/shared/youngmin-v0.1.8.apk ~/shared/youngmin.apk
 git push origin main
-gh release create v0.1.8 ~/shared/youngmin-v0.1.8.apk ~/shared/youngmin-v0.1.8.apk.sha256 ~/shared/youngmin.apk \
+gh release create v0.1.8 ~/shared/youngmin-v0.1.8.apk releases/youngmin-v0.1.8.apk.sha256 ~/shared/youngmin.apk \
   --target main --title "영민이 0.1.8" --notes-file notes.md
 # gh가 없으면: GITHUB_TOKEN=… scripts/github-release.sh 0.1.8 notes.md (youngmin.apk는 웹에서 추가) 또는 GitHub 웹에서 같은 규칙으로
 ```
