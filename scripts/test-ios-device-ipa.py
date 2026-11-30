@@ -29,7 +29,7 @@ class DeviceIPATests(unittest.TestCase):
         self.info = {
             "CFBundleSupportedPlatforms": ["iPhoneOS"],
             "CFBundleExecutable": "Youngmin",
-            "CFBundleIdentifier": "kr.snu.etlassistant.ios",
+            "CFBundleIdentifier": "io.github.manig235.youngmini",
             "MinimumOSVersion": "17.0",
             "UIDeviceFamily": [1],
         }

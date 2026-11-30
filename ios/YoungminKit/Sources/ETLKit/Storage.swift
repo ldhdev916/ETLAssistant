@@ -65,7 +65,7 @@ public enum SecretStoreError: Error { case keychain(OSStatus) }
 /// Keychain(기기에만, 백업·이전 제외: `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
 public final class KeychainSecretStore: SecretStore, @unchecked Sendable {
     private let service: String
-    public init(service: String = "kr.snu.etlassistant.ios") { self.service = service }
+    public init(service: String = "io.github.manig235.youngmini") { self.service = service }
 
     private func baseQuery(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,

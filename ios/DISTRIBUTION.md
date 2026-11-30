@@ -32,7 +32,7 @@ TestFlight 워크플로도 같은 `release` 라이브러리를 공유한다.
 4. 설치할 기기들의 UDID를 Apple Developer의 Devices에 등록한다.
 5. **세 App ID마다 Ad Hoc 프로파일을 하나씩** 생성한다. 같은 배포 인증서와 같은 기기 목록을 선택하고,
    이름은 `Youngmin AdHoc App`, `Youngmin AdHoc Widgets`, `Youngmin AdHoc Share`처럼 서로 다르게 한다.
-6. Firebase 프로젝트에 Bundle ID `kr.snu.etlassistant.ios`로 iOS 앱을 등록하고,
+6. Firebase 프로젝트에 Bundle ID `io.github.manig235.youngmini`로 iOS 앱을 등록하고,
    App Distribution의 **Get started**를 완료한다. 배포에만 사용하므로 Firebase SDK나
    `GoogleService-Info.plist`를 앱에 추가하지 않는다.
 7. Firebase App Distribution에서 테스터 그룹(예: alias `friends`)을 만들고 지인을 추가한다.
@@ -41,10 +41,10 @@ TestFlight 워크플로도 같은 `release` 라이브러리를 공유한다.
 
 | 대상 | Bundle ID / Group ID |
 | --- | --- |
-| 앱 | `kr.snu.etlassistant.ios` |
-| 위젯 | `kr.snu.etlassistant.ios.widgets` |
-| 공유 확장 | `kr.snu.etlassistant.ios.share` |
-| 공통 App Group | `group.kr.snu.etlassistant.ios` |
+| 앱 | `io.github.manig235.youngmini` |
+| 위젯 | `io.github.manig235.youngmini.widgets` |
+| 공유 확장 | `io.github.manig235.youngmini.share` |
+| 공통 App Group | `group.io.github.manig235.youngmini` |
 
 테스터에게 Mac이나 유료 개발자 계정은 필요 없다. 다만 **출시 버전이 없는 그룹 초대 링크는
 이메일을 테스터 그룹에 등록하는 단계에서 끝난다. 가입 완료는 UDID 수집 완료가 아니다.**
@@ -189,12 +189,12 @@ Ad Hoc 워크플로와 native 빌드 단계·캐시를 공유한다. 앱 전용(
 
 ### Apple 쪽 준비 (한 번)
 
-1. **App Store Connect → 앱 → +(새로운 앱)**: 플랫폼 iOS, Bundle ID `kr.snu.etlassistant.ios`, SKU는 임의(`youngmin-ios`).
+1. **App Store Connect → 앱 → +(새로운 앱)**: 플랫폼 iOS, Bundle ID `io.github.manig235.youngmini`, SKU는 임의(`youngmin-ios`).
    이름은 App Store 전체에서 겹치지 않아야 한다. 만든 앱의 **일반 → 앱 정보 → Apple ID**(숫자)를 `ASC_APP_ID`로 쓴다.
 2. **Certificates, Identifiers & Profiles → Profiles → +**: Distribution의 **App Store Connect**를 고르고
    앱·위젯·공유 확장 App ID마다 하나씩, 세 개를 만든다. Ad Hoc과 같은 Apple Distribution 인증서를 고르고
    이름은 `Youngmin AppStore App`/`Widgets`/`Share`처럼 서로 다르게 한다. 세 App ID 모두 App Group
-   `group.kr.snu.etlassistant.ios`가 켜져 있어야 한다. 기기 목록이 없으므로 기기 추가로 다시 만들 필요는 없다.
+   `group.io.github.manig235.youngmini`가 켜져 있어야 한다. 기기 목록이 없으므로 기기 추가로 다시 만들 필요는 없다.
 3. **App Store Connect → 사용자 및 액세스 → 통합 → App Store Connect API → 팀 키**에서 키를 만든다
    (현재 CI는 Issuer ID를 사용하는 팀 키로 구성돼 있다). 업로드 용도에는 **Developer** 역할을 사용하고,
    추가 관리 권한도 필요할 때만 App Manager를 선택한다. `.p8`은 한 번만 내려받을 수 있다. 화면의 Issuer ID와 Key ID를 기록한다.

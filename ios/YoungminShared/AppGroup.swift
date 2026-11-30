@@ -6,8 +6,8 @@ import os
 // 이 폴더(YoungminShared)는 세 타깃에 모두 들어간다. `AppOnly/` 아래 파일만 앱 타깃 전용이다.
 
 enum AppGroup {
-    static let id = "group.kr.snu.etlassistant.ios"
-    static let logger = Logger(subsystem: "kr.snu.etlassistant.ios", category: "appgroup")
+    static let id = "group.io.github.manig235.youngmini"
+    static let logger = Logger(subsystem: "io.github.manig235.youngmini", category: "appgroup")
 
     /// App Group 컨테이너. 서명에 `com.apple.security.application-groups`가 없으면 nil.
     static var container: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) }

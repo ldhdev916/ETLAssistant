@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.kr.snu.etlassistant.ios</string>
+		<string>group.io.github.manig235.youngmini</string>
 	</array>
 </dict>
 </plist>

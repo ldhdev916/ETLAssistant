@@ -1,9 +1,9 @@
 import Foundation
 import os
 
-/// 진단 로그(비밀값 없음: 메서드·호스트·경로·상태 코드와 오류 응답 앞부분만). `log stream --predicate 'subsystem == "kr.snu.etlassistant.ios"'`로 본다.
+/// 진단 로그(비밀값 없음: 메서드·호스트·경로·상태 코드와 오류 응답 앞부분만). `log stream --predicate 'subsystem == "io.github.manig235.youngmini"'`로 본다.
 public enum DiagLog {
-    public static let logger = Logger(subsystem: "kr.snu.etlassistant.ios", category: "net")
+    public static let logger = Logger(subsystem: "io.github.manig235.youngmini", category: "net")
     public static func request(_ r: URLRequest, status: Int?, error: Error? = nil, body: Data? = nil) {
         let where_ = "\(r.httpMethod ?? "GET") \(r.url?.host ?? "?")\(r.url?.path ?? "")"
         if let error { logger.notice("\(where_, privacy: .public) -> error \(String(describing: error), privacy: .public)"); return }

@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-private let boardLog = Logger(subsystem: "kr.snu.etlassistant.ios", category: "board")
+private let boardLog = Logger(subsystem: "io.github.manig235.youngmini", category: "board")
 
 /// 게시판 요청 하나의 응답(본문은 [BoardClient.MAX_HTML_CHARS] 바이트 남짓까지만 읽는다).
 public struct BoardHTTPResponse: Sendable {

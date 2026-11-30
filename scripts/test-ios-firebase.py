@@ -325,7 +325,7 @@ class AppStoreConnectTests(unittest.TestCase):
 
     def test_rejects_bad_app_store_connect_settings_without_echoing_them(self):
         for key, value in (("ASC_KEY_ID", "secret-marker"), ("ASC_ISSUER_ID", "secret-marker"),
-                           ("ASC_APP_ID", "kr.snu.etlassistant.ios"), ("ASC_KEY_P8", "secret-marker-not-pem")):
+                           ("ASC_APP_ID", "io.github.manig235.youngmini"), ("ASC_KEY_P8", "secret-marker-not-pem")):
             with self.subTest(key=key):
                 env = dict(asc_settings(), **{key: value})
                 with self.assertRaisesRegex(ValueError, key) as error:

@@ -5,7 +5,7 @@ import Foundation
 /// iOS는 실행 시점을 보장하지 않는다(사용 패턴·배터리에 따라 늦거나 건너뜀, 강제 종료하면 돌지 않음).
 /// 그래서 앱을 열 때마다 같은 확인을 먼저 돌리고, 여기서는 "가능하면 더 자주"를 맡는다.
 enum BackgroundRefresh {
-    static let checkTaskId = "kr.snu.etlassistant.ios.check"
+    static let checkTaskId = "io.github.manig235.youngmini.check"
     /// 다음 정기 브리핑 시각(앱 시작 때 채운다). 그 시각 [briefLead] 전쯤 확인을 요청해 예약 브리핑을 새 정보로 바꾼다.
     nonisolated(unsafe) static var nextBriefAt: (@Sendable () -> Date?)?
     static let briefLead: TimeInterval = 30 * 60

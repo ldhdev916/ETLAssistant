@@ -24,8 +24,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "ios-distribution-output"
-APP_GROUP = "group.kr.snu.etlassistant.ios"
-APP_BUNDLE = "kr.snu.etlassistant.ios"
+APP_GROUP = "group.io.github.manig235.youngmini"
+APP_BUNDLE = "io.github.manig235.youngmini"
 CODEX_REVISION = "29eb79e9866b3262a777fdf8195c1b9e63684c91"
 # Each extension has its own App ID and provisioning profile (one set per distribution kind).
 BUNDLES = (

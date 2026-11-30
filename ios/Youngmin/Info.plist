@@ -10,13 +10,13 @@
 	<string>$(INFOPLIST_KEY_YoungminCodexSourceRevision)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>kr.snu.etlassistant.ios.check</string>
+		<string>io.github.manig235.youngmini.check</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>kr.snu.etlassistant.ios</string>
+			<string>io.github.manig235.youngmini</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>youngmin</string>

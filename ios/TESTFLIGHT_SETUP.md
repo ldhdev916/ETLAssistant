@@ -4,7 +4,7 @@
 
 ## 1. App Store Connect에 앱 만들기
 
-[App Store Connect → 앱](https://appstoreconnect.apple.com/apps)에서 기존 앱을 먼저 확인한다. 이미 `kr.snu.etlassistant.ios` 앱이 있으면 그대로 사용한다.
+[App Store Connect → 앱](https://appstoreconnect.apple.com/apps)에서 기존 앱을 먼저 확인한다. 이미 `io.github.manig235.youngmini` 앱이 있으면 그대로 사용한다.
 없으면 **+ → 신규 앱(New App)**에서 아래처럼 입력한다.
 
 | 항목 | 값 |
@@ -12,7 +12,7 @@
 | 플랫폼 | iOS |
 | 이름 | 영민이 (이름 사용 가능 여부는 Apple 화면에서 확인) |
 | 기본 언어 | 한국어 |
-| 번들 ID | `kr.snu.etlassistant.ios` |
+| 번들 ID | `io.github.manig235.youngmini` |
 | SKU | `youngmin-ios` (계정 안에서 중복되지 않는 내부 식별자) |
 
 생성 후 **일반 → 앱 정보 → Apple ID**의 숫자를 확인한다. GitHub Variable `ASC_APP_ID`에는 이 숫자를 넣는다. Bundle ID나 Apple 로그인 이메일을 넣지 않는다.
@@ -27,14 +27,14 @@
 
 | 대상 | 선택할 App ID / Bundle ID | 프로파일 이름 예시 | 저장할 GitHub Secret |
 | --- | --- | --- | --- |
-| 앱 | `kr.snu.etlassistant.ios` | `Youngmin AppStore App` | `IOS_APPSTORE_APP_PROFILE_BASE64` |
-| 위젯 | `kr.snu.etlassistant.ios.widgets` | `Youngmin AppStore Widgets` | `IOS_APPSTORE_WIDGETS_PROFILE_BASE64` |
-| 공유 확장 | `kr.snu.etlassistant.ios.share` | `Youngmin AppStore Share` | `IOS_APPSTORE_SHARE_PROFILE_BASE64` |
+| 앱 | `io.github.manig235.youngmini` | `Youngmin AppStore App` | `IOS_APPSTORE_APP_PROFILE_BASE64` |
+| 위젯 | `io.github.manig235.youngmini.widgets` | `Youngmin AppStore Widgets` | `IOS_APPSTORE_WIDGETS_PROFILE_BASE64` |
+| 공유 확장 | `io.github.manig235.youngmini.share` | `Youngmin AppStore Share` | `IOS_APPSTORE_SHARE_PROFILE_BASE64` |
 
 각각 **Continue → 인증서 선택 → 이름 입력 → Generate → Download**로 `.mobileprovision`을 받는다.
 App Store Connect 프로파일에는 테스터 기기 선택 단계가 없다.
 
-세 App ID 모두 **App Groups**에 `group.kr.snu.etlassistant.ios`가 연결돼 있어야 한다. 변경했다면 변경 후 프로파일을 다시 생성한다.
+세 App ID 모두 **App Groups**에 `group.io.github.manig235.youngmini`가 연결돼 있어야 한다. 변경했다면 변경 후 프로파일을 다시 생성한다.
 설정 권한은 Account Holder 또는 Admin이 필요하다.
 [프로파일 공식 절차](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile),
 [App Groups 설정](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/)

@@ -75,7 +75,7 @@ macOS에서 CI와 같은 명령을 실행하려면 저장소 루트에서 `bash 
   - 시간표: 중간(오늘 수업 목록)·크게(이번 주 격자)·아주 크게(iPad 전용, 더 큰 격자). 아이폰 위젯 갤러리에는 아주 크게가 나오지 않는다.
   - 다음 수업: 작게, 잠금 화면.
   - 앱은 위젯을 직접 추가할 수 없어서 설정 → 기타 → "홈 화면에 위젯 추가하기"가 추가 순서를 안내한다.
-- `YoungminShare/`는 공유 확장("공유 → 영민이")이다. 앱과 App Group(`group.kr.snu.etlassistant.ios`)으로 넘긴다.
+- `YoungminShare/`는 공유 확장("공유 → 영민이")이다. 앱과 App Group(`group.io.github.manig235.youngmini`)으로 넘긴다.
 - `Docs/screens/`에는 안드로이드 화면 명세와 와이어프레임 JSON이, `Docs/integration/`에는 화면 통합 안내가 있다.
 
 ## 안드로이드와 다른 점

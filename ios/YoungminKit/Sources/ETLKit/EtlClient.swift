@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import os
 
-private let etlLog = Logger(subsystem: "kr.snu.etlassistant.ios", category: "etl")
+private let etlLog = Logger(subsystem: "io.github.manig235.youngmini", category: "etl")
 
 /// eTL 오류. [kind]는 로그·판정용 짧은 분류(`timeout`, `network`, `http-404`, `forbidden`, `auth`, `parse`, `error`)이며
 /// 토큰이나 URL을 담지 않는다.
