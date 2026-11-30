@@ -25,9 +25,26 @@ class Agenda(private val root:File, private val clock:()->Long=System::currentTi
     var hiddenCourse:(Long)->Boolean={false}
     var deadlineWindows:()->List<Long> = {listOf(4320,1440,180,10)}
     init { for(k in listOf("personal","academic","announcements","notices"))if(!data.has(k))data.put(k,JSONArray());for(k in listOf("watch","fired","settings"))if(!data.has(k))data.put(k,JSONObject()) }
+    /** 사용자가 하나씩 숨긴 eTL 과제(2026-11-30, 안드로이드와 같은 [HiddenAssignments]). 자동으로 거르지 않는다. */
+    @Synchronized fun hidden():HiddenAssignments=HiddenAssignments.fromJson(data.optJSONObject("hiddenAssignments")?.toString())
+    private fun hiddenRow(row:JSONObject):Boolean=row.optString("id").split(':').let {p->p.size==2&&hidden().has(p[0].toLongOrNull()?:0,p[1].toLongOrNull()?:0)}
+    /** academic 행 ID(`과목:과제`)로 숨긴다. 이 PC에만 저장하고 eTL에는 보내지 않는다. */
+    @Synchronized fun hideAssignment(id:String) {
+        require(Regex("[0-9]+:[0-9]+").matches(id));val row=rows("academic").find {it.optString("id")==id}
+        val (cid,aid)=id.split(':').map {it.toLong()}
+        val item=HiddenAssignment(cid,aid,row?.optString("title").orEmpty(),row?.optString("course").orEmpty(),row?.takeIf {!it.isNull("due")}?.optLong("due"),clock())
+        data.put("hiddenAssignments",JSONObject(hidden().with(item).toJson()));commit()
+    }
+    @Synchronized fun unhideAssignment(id:String) {
+        require(Regex("[0-9]+:[0-9]+").matches(id));val (cid,aid)=id.split(':').map {it.toLong()}
+        data.put("hiddenAssignments",JSONObject(hidden().without(cid,aid).toJson()));commit()
+    }
     @Synchronized fun snapshot():JSONObject {
         val out=JSONObject(data.toString()).put("settings",settings()).put("personalSeries",JSONArray(rows("personal"))).put("personal",JSONArray(personalRows(clock())))
-        for(key in listOf("academic","announcements"))out.put(key,JSONArray(rows(key).filterNot {hiddenCourse(it.optLong("courseId"))}))
+        out.remove("hiddenAssignments")
+        for(key in listOf("academic","announcements"))out.put(key,JSONArray(rows(key).filterNot {hiddenCourse(it.optLong("courseId"))||(key=="academic"&&hiddenRow(it))}))
+        // "숨긴 과제" 목록: 지금 받아 둔 과제 중 숨긴 것(마감순). 다시 보이게 할 때 쓴다.
+        out.put("hiddenAssignments",JSONArray(hidden().listed(rows("academic").map {it.optString("id")}.toSet()).map {h->JSONObject().put("id",h.key).put("title",h.name).put("course",h.courseName).put("due",h.due?:JSONObject.NULL)}))
         out.put("notices",JSONArray(rows("notices").filterNot {row->Regex("/courses/(\\d+)").find(row.optString("url"))?.groupValues?.get(1)?.toLongOrNull()?.let(hiddenCourse)?:false}))
         return out
     }
@@ -105,7 +122,8 @@ class Agenda(private val root:File, private val clock:()->Long=System::currentTi
                 val fingerprint=JSONObject().put("due",due?:JSONObject.NULL).put("name",a.optString("name")).put("submittedAt",submission?.optString("submitted_at")?:"").put("attempt",submission?.optInt("attempt")?:0)
                 metadata.put(id.toString(),fingerprint)
                 if(prev.optBoolean("metadataReady")&&!mutedCourse(course.id)) {
-                    if(school.optBoolean("changes",true)&&(before==null||before.opt("due").toString()!=fingerprint.opt("due").toString()||before.optString("name")!=a.optString("name")))enqueue("changes",if(before==null)"새 과제 · ${course.name}" else "과제 변경 · ${course.name}",a.optString("name")+(due?.let {" · "+EtlLogic.fmtKst(Instant.ofEpochMilli(it))}?:" · 마감 미정"),url=url)
+                    // 숨긴 과제는 새 과제·변경을 알리지 않고 기록만 갱신한다(성적·제출 확인은 그대로).
+                    if(school.optBoolean("changes",true)&&!hidden().has(course.id,id)&&(before==null||before.opt("due").toString()!=fingerprint.opt("due").toString()||before.optString("name")!=a.optString("name")))enqueue("changes",if(before==null)"새 과제 · ${course.name}" else "과제 변경 · ${course.name}",a.optString("name")+(due?.let {" · "+EtlLogic.fmtKst(Instant.ofEpochMilli(it))}?:" · 마감 미정"),url=url)
                     if(before!=null&&(before.optString("submittedAt")!=fingerprint.optString("submittedAt")||before.optInt("attempt")!=fingerprint.optInt("attempt"))) {
                         kr.snu.youngmini.portable.SubmissionCheck.evaluate(a,submission,Instant.ofEpochMilli(now))?.let {check->
                             if(check.problems.isNotEmpty()&&school.optBoolean("submissions",true))enqueue("submissions","제출 확인 · ${course.name}",a.optString("name")+" · "+check.problems.joinToString(" · "),url=url)
@@ -155,7 +173,7 @@ class Agenda(private val root:File, private val clock:()->Long=System::currentTi
             val keys=entered.map {"$source:${item.getString("id")}:$due:$it"}
             if(keys.all {fired.has(it)})continue
             keys.forEach {fired.put(it,now)};changed=true
-            if(!prefs.optBoolean(if(source=="personal")"personal" else "deadlines")||(source=="academic"&&mutedCourse(item.optLong("courseId"))))continue
+            if(!prefs.optBoolean(if(source=="personal")"personal" else "deadlines")||(source=="academic"&&(mutedCourse(item.optLong("courseId"))||hiddenRow(item))))continue
             if(source=="academic"&&now-due>86400000)continue
             val past=now>=due
             val time=DateTimeFormatter.ofPattern("M/d HH:mm").withZone(ZoneId.of("Asia/Seoul")).format(Instant.ofEpochMilli(due))

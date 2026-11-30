@@ -84,6 +84,8 @@ internal fun dispatch(controller: AppController, c: JSONObject) {
         "noticeAck" -> controller.agenda.acknowledge(c.getString("id"),c.optBoolean("read"))
         "readAll" -> controller.agenda.readAll()
         "readAnnouncement" -> controller.agenda.readAnnouncement(c.getString("id"))
+        "hideAssignment" -> controller.agenda.hideAssignment(c.getString("id"))
+        "unhideAssignment" -> controller.agenda.unhideAssignment(c.getString("id"))
         "testNotice" -> controller.agenda.notice("test","영민이 알림 테스트","이 PC에서 일정, 공지와 성적 알림을 받을 수 있어요.")
         "refreshAcademic" -> controller.refreshAcademic()
         "makeBriefing" -> controller.makeBriefing()
