@@ -7,6 +7,9 @@ import {AdvancedSettings} from './AdvancedSettings';
 import {Robot} from './Robot';
 import {useAssistantName} from './Name';
 import {useReducedMotion} from './PetMotion';
+import {MealPreferences,MealOnboardingStep,finishMealOnboarding} from './MealDialogs';
+import type {MealKey} from './types';
+import {AppIconPicker} from './AppIcon';
 
 function Checkbox({children,...props}:ComponentProps<typeof MontageCheckbox>) {
   return children===undefined?<MontageCheckbox {...props}/>:<label className="check-label"><MontageCheckbox {...props} aria-label={typeof children==='string'?children:props['aria-label']}/><span>{children}</span></label>;
@@ -58,14 +61,18 @@ function AssistantName({current}:{current:string}) {
 }
 export function Settings({state,shell,open,onClose,onGuide}:{state:State;shell:ShellState;open:boolean;onClose:()=>void;onGuide:()=>void}) {
   const name=useAssistantName();
-  return <Dialog open={open} title={`${name} 설정`} onClose={onClose} footer={<><div className="button-row"><TextButton color="assistive" onClick={()=>control('restart')}>{name} 재시작</TextButton><TextButton color="assistive" onClick={()=>control('quit')}>{name} 종료</TextButton></div><Button onClick={onClose}>완료</Button></>}><div className="settings-content"><AssistantName key={open?name:'closed'} current={name}/></div><div className="separated"><Connections state={state} shell={shell}/></div><div className="settings-content separated"><StartupPreference shell={shell}/><NotificationPreferences state={state} shell={shell}/><AdvancedSettings state={state}/><About state={state}/><TextButton onClick={onGuide}>처음 시작 안내 다시 보기</TextButton><TextButton onClick={()=>control('openLink','https://open.kakao.com/o/sR3ebBYi')}>버그 신고 ↗</TextButton>{state.error&&<p className="session-error" role="alert">{state.error}</p>}</div></Dialog>;
+  return <Dialog open={open} title={`${name} 설정`} onClose={onClose} footer={<><div className="button-row"><TextButton color="assistive" onClick={()=>control('restart')}>{name} 재시작</TextButton><TextButton color="assistive" onClick={()=>control('quit')}>{name} 종료</TextButton></div><Button onClick={onClose}>완료</Button></>}><div className="settings-content"><AssistantName key={open?name:'closed'} current={name}/><AppIconPicker shell={shell}/></div><div className="separated"><Connections state={state} shell={shell}/></div><div className="settings-content separated"><StartupPreference shell={shell}/><NotificationPreferences state={state} shell={shell}/><MealPreferences state={state}/><AdvancedSettings state={state}/><About state={state}/><TextButton onClick={onGuide}>처음 시작 안내 다시 보기</TextButton><TextButton onClick={()=>control('openLink','https://open.kakao.com/o/sR3ebBYi')}>버그 신고 ↗</TextButton>{state.error&&<p className="session-error" role="alert">{state.error}</p>}</div></Dialog>;
 }
 export function Onboarding({state,shell,open,onClose}:{state:State;shell:ShellState;open:boolean;onClose:()=>void}) {
-  const name=useAssistantName();const [step,setStep]=useState(0);useEffect(()=>{if(open)setStep(0);},[open]);
-  function finish(){command({action:'settings',settings:{onboarded:true}});onClose();}
+  const name=useAssistantName();const [step,setStep]=useState(0);
+  const [mealPick,setMealPick]=useState<string[]>([]),[mealOn,setMealOn]=useState<Record<MealKey,boolean>>(state.meal.settings.enabled);
+  useEffect(()=>{if(open){setStep(0);setMealPick(state.meal.settings.restaurants);setMealOn(state.meal.settings.enabled);}},[open]);// eslint-disable-line react-hooks/exhaustive-deps
+  function finish(){if(step===3)command({action:'mealSettings',settings:{later:true}});command({action:'settings',settings:{onboarded:true}});onClose();}
+  function finishMeal(skip:boolean){finishMealOnboarding(mealPick,mealOn,skip);command({action:'settings',settings:{onboarded:true}});onClose();}
   const last=name.charCodeAt(name.length-1),ending=last>=0xac00&&last<=0xd7a3&&(last-0xac00)%28!==0?'이에요':'예요';
   if(step===0)return <Modal open={open} onOpenChange={value=>{if(!value)finish();}}><ModalContainer size="large" sx={{width:'440px',maxWidth:'calc(100vw - 32px)',maxHeight:'calc(100dvh - 32px)',padding:0,borderRadius:'24px',overflow:'auto'}}><div className="welcome-intro"><IconButton className="welcome-close" aria-label="시작 안내 닫기" onClick={finish}>×</IconButton><Robot/><p className="welcome-wordmark">Young Mini</p><ModalHeading sx={{fontSize:'29px',lineHeight:'1.45',fontWeight:700,textAlign:'center',margin:'14px 0 30px',letterSpacing:'-0.8px'}}>안녕하세요 <span className="welcome-name">{name}{ending}</span></ModalHeading><Button fullWidth onClick={()=>setStep(1)}>시작하기</Button><TextButton color="assistive" onClick={finish}>나중에 설정</TextButton></div></ModalContainer></Modal>;
-  return <Dialog open={open} title={step===1?'계정 연결하기':'알림 설정'} onClose={finish} footer={<><TextButton color="assistive" onClick={()=>setStep(step-1)}>이전</TextButton><Button onClick={()=>step===1?setStep(2):finish()}>{step===1?'다음':'완료'}</Button></>}>{step===1?<Connections state={state} shell={shell}/>:<><StartupPreference shell={shell}/><NotificationPreferences state={state} shell={shell}/></>}</Dialog>;
+  if(step===3)return <Dialog open={open} title="학식 알림" onClose={finish} footer={<><TextButton color="assistive" onClick={()=>setStep(2)}>이전</TextButton><TextButton color="assistive" onClick={()=>finishMeal(true)}>건너뛰기</TextButton><Button disabled={!mealPick.length} onClick={()=>finishMeal(false)}>완료</Button></>}><MealOnboardingStep state={state} selected={mealPick} enabled={mealOn} onSelect={setMealPick} onToggle={(k,v)=>setMealOn(old=>({...old,[k]:v}))}/></Dialog>;
+  return <Dialog open={open} title={step===1?'계정 연결하기':'알림 설정'} onClose={finish} footer={<><TextButton color="assistive" onClick={()=>setStep(step-1)}>이전</TextButton><Button onClick={()=>setStep(step+1)}>다음</Button></>}>{step===1?<Connections state={state} shell={shell}/>:<><StartupPreference shell={shell}/><NotificationPreferences state={state} shell={shell}/></>}</Dialog>;
 }
 export function ProjectEditor({project,state,onClose}:{project:Project|null;state:State;onClose:()=>void}) {
   const [name,setName]=useState(project?.name||'');const [instructions,setInstructions]=useState(project?.instructions||'');const [ids,setIds]=useState<number[]>(project?.courseIds||[]);const busy=state.sessions.some(s=>s.projectId===project?.id&&s.phase==='running');

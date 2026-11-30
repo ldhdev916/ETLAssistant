@@ -6,6 +6,7 @@ const {pathToFileURL} = require('node:url');
 const {StringDecoder} = require('node:string_decoder');
 const {isExternalLink, validCommand, isInside} = require('./validation.cjs');
 const {displayName,petMotion,readAppearance,saveAppearance}=require('./appearance.cjs');
+const {appIconId,recolorBitmap,ICON_THEMES}=require('./icon-colors.cjs');
 const {importImages,importFiles}=require('./images.cjs');
 const {beginEtlLogin}=require('./etl-login.cjs');
 const {createStartup,STARTUP_ARG}=require('./startup.cjs');
@@ -26,6 +27,22 @@ const etlConnections=new Map();
 const entry = path.resolve(__dirname, '../dist/index.html');
 const allowedURL = pathToFileURL(entry).href;
 const appIcon = path.join(__dirname, process.platform==='win32'?'../dist/robot.ico':'../dist/robot.png');
+const iconSource = path.join(__dirname, '../dist/robot.png');
+// 고른 앱 아이콘 색(설정 → 비서 이름 아래). 기본이면 원래 아이콘 파일 그대로, 아니면 PNG를 다시 칠한다.
+function iconImage(size) {
+  const id=settings.appIcon;
+  try {
+    if(id&&id!=='default'&&ICON_THEMES[id]) {
+      let image=nativeImage.createFromPath(iconSource);
+      if(!image.isEmpty()) {
+        if(size)image=image.resize({width:size,height:size,quality:'best'});
+        const {width,height}=image.getSize();
+        return nativeImage.createFromBitmap(recolorBitmap(image.toBitmap(),ICON_THEMES.default,ICON_THEMES[id]),{width,height});
+      }
+    }
+  } catch {}
+  const image=nativeImage.createFromPath(appIcon);return size?image.resize({width:size,height:size}):image;
+}
 const trusted = event => [main?.webContents,pet?.webContents].includes(event.sender) && event.senderFrame === event.sender.mainFrame && event.senderFrame.url.split('?')[0] === allowedURL;
 const prints=new Map(), previewRequests=new Map(), attempted=new Set();let printQueue=Promise.resolve();
 const restart=require('./lifecycle.cjs').createRestarter({app,getBackend:()=>backend,beforeStop:async()=>{quitting=true;await etlLoginFlow?.cancel();for(const done of etlConnections.values())done(false);etlConnections.clear();}});
@@ -52,7 +69,7 @@ else {
     main.on('show', () => publishShell());
     main.on('focus', () => publishShell());
     if (settings.pet) createPet();
-    tray = new Tray(nativeImage.createFromPath(appIcon).resize({width:24,height:24}));
+    tray = new Tray(iconImage(24));
     tray.setToolTip(settings.displayName); tray.on('click', show); updateTray();
     startBackend();
     const updateTimer=setInterval(checkUpdates,60*60*1000);updateTimer.unref();
@@ -60,7 +77,7 @@ else {
 }
 function createWindow(options) {
   const {backgroundThrottling=true,...windowOptions}=options;
-  const window = new BrowserWindow({...windowOptions, icon:appIcon, webPreferences:{preload:path.join(__dirname,'preload.cjs'), contextIsolation:true, sandbox:true, nodeIntegration:false, webSecurity:true, devTools:!app.isPackaged, spellcheck:false,backgroundThrottling}});
+  const window = new BrowserWindow({...windowOptions, icon:iconImage(), webPreferences:{preload:path.join(__dirname,'preload.cjs'), contextIsolation:true, sandbox:true, nodeIntegration:false, webSecurity:true, devTools:!app.isPackaged, spellcheck:false,backgroundThrottling}});
   window.setMenu(null);
   window.webContents.setWindowOpenHandler(() => ({action:'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
@@ -92,6 +109,12 @@ function setDisplayName(value) {
   const next={...settings,displayName:name};
   try {saveAppearance(settingsFile,next);}catch {throw Error('이름을 저장하지 못했어요. 다시 시도해 주세요.');}
   settings=next;send({action:'assistantName',name});main?.setTitle(name);pet?.setTitle(name+' 펫');tray?.setToolTip(name);updateTray();publishShell();
+}
+function setAppIcon(value) {
+  const id=appIconId(value);if(!id)throw Error('아이콘을 다시 골라 주세요.');
+  const next={...settings,appIcon:id};
+  try {saveAppearance(settingsFile,next);}catch {throw Error('아이콘을 저장하지 못했어요. 다시 시도해 주세요.');}
+  settings=next;const image=iconImage();tray?.setImage(iconImage(24));for(const window of [main,pet])if(window&&!window.isDestroyed())window.setIcon(image);publishShell();
 }
 function setPetMotion(value) {
   const motion=petMotion(value);if(!motion)throw Error('모션 설정을 확인해 주세요.');
@@ -171,6 +194,7 @@ ipcMain.handle('control', async(event, action, value) => {
     case 'quit': app.quit(); break;
     case 'displayName': setDisplayName(value); break;
     case 'petMotion': setPetMotion(value); break;
+    case 'appIcon': setAppIcon(value); break;
     case 'startup': {
       if(event.sender!==main?.webContents||typeof value!=='boolean')throw Error('Denied');
       try {startup.set(value);}finally {publishShell();}
@@ -264,12 +288,12 @@ function deliverNotices() {
     if(notice.delivered||attempted.has(notice.id))continue;
     if(notice.kind==='updates'&&!require('./updates.cjs').newer(notice.updateVersion,app.getVersion())){send({action:'noticeAck',id:notice.id});continue;}
     if(prefs[notice.kind]===false || extra[notice.kind]===false || (notice.hiddenOnly&&main?.isVisible()&&!main.isMinimized())) {send({action:'noticeAck',id:notice.id});continue;}
-    if(quiet||!Notification.isSupported())continue;
+    if((quiet&&notice.kind!=='meal')||!Notification.isSupported())continue;
     attempted.add(notice.id);
     try {
-      const notification=new Notification({title:notice.title,body:extra.hideContent?'앱을 열어 새 알림을 확인해 주세요.':notice.body,icon:appIcon,silent:false});
+      const notification=new Notification({title:notice.title,body:extra.hideContent?'앱을 열어 새 알림을 확인해 주세요.':notice.body,icon:iconImage(64),silent:false});
       notification.once('show',()=>send({action:'noticeAck',id:notice.id}));
-      notification.once('click',()=>{send({action:'noticeAck',id:notice.id,read:true});if(notice.chatId){send({action:'openChat',chatId:notice.chatId});revealChat();}else if(notice.kind==='updates'){++openUpdatePulse;publishShell();}else publish('shell-state',{...shellState(),openAgenda:Date.now()});show();});
+      notification.once('click',()=>{send({action:'noticeAck',id:notice.id,read:true});if(notice.chatId){send({action:'openChat',chatId:notice.chatId});revealChat();}else if(notice.kind==='updates'){++openUpdatePulse;publishShell();}else if(notice.kind==='meal')publish('shell-state',{...shellState(),openMeal:Date.now()});else publish('shell-state',{...shellState(),openAgenda:Date.now()});show();});
       notification.once('failed',()=>{setTimeout(()=>attempted.delete(notice.id),60000).unref();});notification.show();
     } catch {setTimeout(()=>attempted.delete(notice.id),60000).unref();}
   }

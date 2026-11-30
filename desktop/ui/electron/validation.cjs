@@ -1,5 +1,5 @@
 const path=require('node:path');
-const actions=new Set(['start','login','cancelLogin','logout','connectEtl','disconnectEtl','loadCourses','newChat','openChat','focus','setDraft','setChoice','send','interrupt','acknowledge','dismissError','openProject','saveProject','createPdf','savePersonal','deletePersonal','completePersonal','settings','noticeAck','readAll','refreshAcademic','testNotice','removeImage','readAnnouncement','renameChat','deleteChat','askAnnouncement','exportCalendar','cleanupFiles','makeBriefing','schoolSettings','courseMode','refreshTimetable','saveClass','deleteClass','saveTimetableChange','deleteTimetableChange','saveScore','deleteScore','approveWrite','cancelApprovals']);
+const actions=new Set(['start','login','cancelLogin','logout','connectEtl','disconnectEtl','loadCourses','newChat','openChat','focus','setDraft','setChoice','send','interrupt','acknowledge','dismissError','openProject','saveProject','createPdf','savePersonal','deletePersonal','completePersonal','settings','noticeAck','readAll','refreshAcademic','testNotice','removeImage','readAnnouncement','renameChat','deleteChat','askAnnouncement','exportCalendar','cleanupFiles','makeBriefing','schoolSettings','courseMode','refreshTimetable','saveClass','deleteClass','saveTimetableChange','deleteTimetableChange','saveScore','deleteScore','approveWrite','cancelApprovals','mealSettings','mealRefresh']);
 function validCommand(command) {
   if (!command || typeof command!=='object' || Array.isArray(command) || !actions.has(command.action)) return false;
   if (JSON.stringify(command).length>100000) return false;
@@ -7,6 +7,8 @@ function validCommand(command) {
   if(command.action==='renameChat'&&(typeof command.title!=='string'||!command.title.trim()||command.title.length>40||/[\x00-\x1f\x7f]/.test(command.title)))return false;
   if ('chatId' in command && (typeof command.chatId!=='string' || !/^[a-f0-9-]{36}$/.test(command.chatId))) return false;
   if ('text' in command && (typeof command.text!=='string' || command.text.length>32000)) return false;
+  if(command.action==='mealSettings'&&(!command.settings||typeof command.settings!=='object'||Array.isArray(command.settings)))return false;
+  if(command.action==='mealRefresh'&&'force' in command&&typeof command.force!=='boolean')return false;
   if(command.action==='readAnnouncement'&&(typeof command.id!=='string'||!/^\d+:\d+$/.test(command.id)))return false;
   if ('imageId' in command && (typeof command.imageId!=='string' || !/^[a-f0-9-]{36}$/.test(command.imageId))) return false;
   if ('token' in command && (typeof command.token!=='string' || command.token.length>10000)) return false;

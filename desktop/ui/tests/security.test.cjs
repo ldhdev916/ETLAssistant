@@ -29,8 +29,8 @@ test('custom names survive restart and invalid saved values keep the default',()
   const {displayName,readAppearance,saveAppearance}=require('../electron/appearance.cjs');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'youngmini-name-')),file=path.join(dir,'appearance.json');
   try {
-    fs.writeFileSync(file,JSON.stringify({pet:false}));assert.deepEqual(readAppearance(file),{pet:false,displayName:'영민이',petMotion:'system'});
-    saveAppearance(file,{pet:false,displayName:'공부 친구',petMotion:'on'});assert.equal(readAppearance(file).displayName,'공부 친구');assert.equal(readAppearance(file).petMotion,'on');
+    fs.writeFileSync(file,JSON.stringify({pet:false}));assert.deepEqual(readAppearance(file),{pet:false,displayName:'영민이',petMotion:'system',appIcon:'default'});
+    saveAppearance(file,{pet:false,displayName:'공부 친구',petMotion:'on',appIcon:'forest'});assert.equal(readAppearance(file).displayName,'공부 친구');assert.equal(readAppearance(file).appIcon,'forest');saveAppearance(file,{appIcon:'neon'});assert.equal(readAppearance(file).appIcon,'default');saveAppearance(file,{pet:false,displayName:'공부 친구',petMotion:'on'});assert.equal(readAppearance(file).petMotion,'on');
     for(const bad of ['',null,{},'a'.repeat(25),'이름\n명령'])assert.equal(displayName(bad),null);
     assert.equal(displayName('  영민이  '),'영민이');
   } finally {fs.rmSync(dir,{recursive:true,force:true});}

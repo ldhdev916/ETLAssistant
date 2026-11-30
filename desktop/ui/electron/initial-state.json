@@ -82,5 +82,31 @@
     "briefAt": 0,
     "lastCleanup": null
   },
-  "approvals": []
+  "approvals": [],
+  "meal": {
+    "settings": {
+      "decision": "UNDECIDED",
+      "restaurants": [],
+      "enabled": {
+        "breakfast": false,
+        "lunch": true,
+        "dinner": true
+      },
+      "minutes": {
+        "breakfast": 450,
+        "lunch": 690,
+        "dinner": 1050
+      },
+      "weekends": false,
+      "askAfter": 0
+    },
+    "active": false,
+    "summary": "꺼짐",
+    "askNow": false,
+    "groups": [],
+    "days": [],
+    "fetching": false,
+    "error": null,
+    "source": ""
+  }
 }

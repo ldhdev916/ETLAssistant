@@ -22,6 +22,7 @@ async function mount(page:Page,state:State,pet=false,home=false) {
       case 'saveClass':current.school.timetable.courses.push({...c.item,course_id:-123});break;
       case 'saveScore':current.school.stats.push({...c.item,id:'manual:test',source:'manual',my_score:c.item.my_score??null,points_possible:c.item.points_possible??null,position:'상위 약 10~20%'});break;
       case 'settings':Object.assign(current.agenda.settings,c.settings);break;
+      case 'mealSettings':{const m=current.meal.settings,v=c.settings;if(v.decision)m.decision=v.decision;if(v.restaurants)m.restaurants=v.restaurants;if(v.enabled)Object.assign(m.enabled,v.enabled);if(v.minutes)Object.assign(m.minutes,v.minutes);if('weekends' in v)m.weekends=v.weekends;if(v.later||m.decision!=='UNDECIDED')current.meal.askNow=false;current.meal.active=m.decision==='ON'&&m.restaurants.length>0;break;}
       case 'saveProject':{const id=c.projectId||crypto.randomUUID();current.projects.push({id,name:c.name,kind:'custom',courseIds:c.courseIds,instructions:c.instructions});break;}
       case 'savePersonal':{const item={...c.item,id:c.item.id||crypto.randomUUID()};current.agenda.personal=current.agenda.personal.filter(i=>i.id!==item.id).concat(item);break;}
       case 'completePersonal':current.agenda.personal.find(i=>i.id===c.id)!.done=c.done;break;
@@ -29,7 +30,7 @@ async function mount(page:Page,state:State,pet=false,home=false) {
       case 'readAnnouncement':{const n=current.agenda.announcements?.find(n=>n.id===c.id);if(n)n.read=true;break;}
       case 'removeImage':{const chat=current.sessions.find(s=>s.id===c.chatId)!;chat.draftImages=chat.draftImages.filter(i=>i.id!==c.imageId);break;}
       case 'noticeAck':{const n=current.agenda.notices.find(n=>n.id===c.id);if(n){n.read=c.read;n.delivered=true;}break;}
-    }emit();},control:async(...args:unknown[])=>{(window as any).__controls.push(args);if(args[0]==='deferUpdate'&&shell.update){shell.update.remindAt=Date.now()+86400000;shellListeners.forEach(fn=>fn({...shell}));}if(args[0]==='displayName'){shell.displayName=String(args[1]);shellListeners.forEach(fn=>fn({...shell}));}if(args[0]==='petMotion'){shell.petMotion=String(args[1]);shellListeners.forEach(fn=>fn({...shell}));}}}});
+    }emit();},control:async(...args:unknown[])=>{(window as any).__controls.push(args);if(args[0]==='deferUpdate'&&shell.update){shell.update.remindAt=Date.now()+86400000;shellListeners.forEach(fn=>fn({...shell}));}if(args[0]==='displayName'){shell.displayName=String(args[1]);shellListeners.forEach(fn=>fn({...shell}));}if(args[0]==='appIcon'){shell.appIcon=String(args[1]);shellListeners.forEach(fn=>fn({...shell}));}if(args[0]==='petMotion'){shell.petMotion=String(args[1]);shellListeners.forEach(fn=>fn({...shell}));}}}});
   },{state,home});
   await page.goto('/'+(pet?'?pet=1':''));await expect(page.locator(pet?'.pet-shell':'.workspace')).toBeVisible();
 }
@@ -137,7 +138,9 @@ test('first run is a simple mobile style greeting followed by account and alert 
   const s=base();s.agenda.settings.onboarded=false;await mount(page,s,true===false,true);
   let dialog=page.getByRole('dialog');await expect(dialog.getByRole('heading')).toContainText('안녕하세요');await expect(dialog.getByRole('heading')).toContainText('영민이예요');await expect(dialog).not.toContainText('공부는 대화로');await expect(dialog).not.toContainText('통합 프로젝트에서는');
   await page.screenshot({path:'../build/reports/welcome-simple.png'});await dialog.getByRole('button',{name:'시작하기',exact:true}).click();await expect(dialog.getByRole('heading',{name:'계정 연결하기'})).toBeVisible();await expect(dialog.getByRole('button',{name:'서울대 로그인으로 연결'})).toBeVisible();await expect(dialog).toContainText('과목을 가져와요.');await expect(dialog).not.toContainText('개인 액세스 토큰을 연결하면');
-  await dialog.getByRole('button',{name:'다음',exact:true}).click();await expect(dialog.getByRole('heading',{name:'알림 설정'})).toBeVisible();await expect(dialog).not.toContainText('첫 조회는 기준만 저장');await dialog.getByRole('button',{name:'완료',exact:true}).click();await expect(page.getByTestId('home-dashboard')).toBeVisible();
+  await dialog.getByRole('button',{name:'다음',exact:true}).click();await expect(dialog.getByRole('heading',{name:'알림 설정'})).toBeVisible();await expect(dialog).not.toContainText('첫 조회는 기준만 저장');await dialog.getByRole('button',{name:'다음',exact:true}).click();
+  await expect(dialog.getByRole('heading',{name:'학식 알림'})).toBeVisible();await expect(dialog.getByRole('button',{name:'완료',exact:true})).toBeDisabled();await dialog.getByRole('button',{name:'건너뛰기',exact:true}).click();await expect(page.getByTestId('home-dashboard')).toBeVisible();
+  await expect.poll(()=>commands(page,'mealSettings')).toContainEqual({action:'mealSettings',settings:{decision:'DECLINED'}});await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('custom schedule CRUD and grade result inbox work',async({page})=>{
@@ -274,4 +277,48 @@ test('Windows update banner shows reviewed release notes and a version-bound dow
 });
 test('Windows update notifications can be disabled in settings',async({page})=>{
   await mount(page,base());await page.getByRole('button',{name:'연결 · 설정',exact:true}).click();const checkbox=page.getByRole('checkbox',{name:'새 Windows 버전 알림',exact:true});await checkbox.uncheck();await expect.poll(()=>commands(page,'schoolSettings')).toContainEqual({action:'schoolSettings',settings:{updates:false}});await expect(checkbox).not.toBeChecked();
+});
+
+const mealMenu=()=>({date:'2026-11-30',fetchedAt:Date.parse('2026-11-30T00:10:00Z'),restaurants:[
+  {id:'student_center',name:'학생회관식당',phone:'880-5543',meals:{lunch:{items:[{name:'핫커리치킨텐더',price:6000,no_meat:false},{name:'콩나물밥&양념장',price:3000,no_meat:true}],hours:'11:00~14:30',busy:'11:50~12:20',notes:[]},dinner:{items:[{name:'제육김치두루치기',price:6000,no_meat:false}],hours:'17:00~19:00',busy:null,notes:[]}}},
+  {id:'b302',name:'302동식당',phone:'880-1939',meals:{lunch:{items:[{name:'목살김치찌개',price:null,no_meat:false}],hours:'11:30~13:30',busy:null,notes:[]}}}]});
+const withMeal=(s:State,patch:Partial<State['meal']>={})=>{s.meal={...s.meal,groups:[{area:'학생회관 주변',restaurants:[{id:'student_center',name:'학생회관식당'},{id:'cafeteria3',name:'3식당'}]},{area:'공대 쪽',restaurants:[{id:'b302',name:'302동식당'},{id:'b301',name:'301동식당'}]}],days:[{date:'2026-11-30',label:'오늘',menu:mealMenu()},{date:'2026-12-01',label:'내일',menu:null}],source:'서울대학교 생활협동조합 식단(snuco.snu.ac.kr)',...patch};return s;};
+test('first run meal step saves chosen cafeterias and meals',async({page})=>{
+  const s=withMeal(base());s.agenda.settings.onboarded=false;await mount(page,s,false,true);const dialog=page.getByRole('dialog');
+  await dialog.getByRole('button',{name:'시작하기',exact:true}).click();await dialog.getByRole('button',{name:'다음',exact:true}).click();await dialog.getByRole('button',{name:'다음',exact:true}).click();
+  await expect(dialog.getByRole('heading',{name:'자주 가는 식당을 골라 볼까요?'})).toBeVisible();await dialog.getByLabel('302동식당',{exact:true}).check();await dialog.getByLabel('아침 알림',{exact:true}).check();
+  await page.screenshot({path:'../build/reports/meal-onboarding.png'});await dialog.getByRole('button',{name:'완료',exact:true}).click();
+  await expect.poll(()=>commands(page,'mealSettings')).toContainEqual({action:'mealSettings',settings:{decision:'ON',restaurants:['b302'],enabled:{breakfast:true,lunch:true,dinner:true}}});
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+test('existing users are asked once about cafeterias and can postpone or accept',async({page})=>{
+  await mount(page,withMeal(base(),{askNow:true}));let dialog=page.getByRole('dialog');await expect(dialog.getByRole('heading',{name:'학식 메뉴도 알려 드릴까요?'})).toBeVisible();await expect(dialog.getByRole('button',{name:'알림 받기',exact:true})).toBeDisabled();
+  await dialog.getByRole('button',{name:'나중에',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await expect.poll(()=>commands(page,'mealSettings')).toContainEqual({action:'mealSettings',settings:{later:true}});
+  await page.reload();dialog=page.getByRole('dialog');await dialog.getByLabel('학생회관식당',{exact:true}).check();await page.screenshot({path:'../build/reports/meal-prompt.png'});await dialog.getByRole('button',{name:'알림 받기',exact:true}).click();
+  await expect.poll(()=>commands(page,'mealSettings')).toContainEqual({action:'mealSettings',settings:{decision:'ON',restaurants:['student_center']}});await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+test('meal prompt waits until the first-run guide is closed in another session',async({page})=>{
+  const s=withMeal(base(),{askNow:true});s.agenda.settings.onboarded=false;await mount(page,s,false,true);
+  await expect(page.getByRole('dialog').getByRole('heading')).toContainText('안녕하세요');await page.getByRole('button',{name:'나중에 설정',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+test('meal view shows favorites first per meal and refreshes on open',async({page})=>{
+  const s=withMeal(base());s.meal.settings={...s.meal.settings,decision:'ON',restaurants:['b302','student_center']};await mount(page,s);
+  await page.getByRole('button',{name:'학식',exact:true}).click();const dialog=page.getByRole('dialog');await expect(dialog.getByRole('heading',{name:'학식 메뉴'})).toBeVisible();
+  await expect.poll(()=>commands(page,'mealRefresh')).toContainEqual({action:'mealRefresh'});
+  await dialog.getByRole('tab',{name:'점심',exact:true}).click();await expect(dialog.locator('.meal-card').first()).toContainText('302동식당');await expect(dialog.locator('.meal-card').nth(1)).toContainText('콩나물밥&양념장 (고기 없음)');await expect(dialog.locator('.meal-card').nth(1)).toContainText('3,000원');
+  await page.screenshot({path:'../build/reports/meal-view.png'});
+  await dialog.getByRole('tab',{name:'저녁',exact:true}).click();await expect(dialog.locator('.meal-card')).toHaveCount(1);await expect(dialog.locator('.meal-card')).toContainText('제육김치두루치기');
+  await dialog.getByRole('tab',{name:'내일',exact:true}).click();await expect(dialog).toContainText('아직 받은 메뉴가 없어요');
+  await dialog.getByRole('button',{name:'새로고침',exact:true}).click();await expect.poll(()=>commands(page,'mealRefresh')).toContainEqual({action:'mealRefresh',force:true});
+});
+test('settings change meal alerts and the app icon color',async({page})=>{
+  await mount(page,withMeal(base()));await page.getByRole('button',{name:'연결 · 설정',exact:true}).click();const d=page.getByRole('dialog');
+  await d.getByLabel('학식 메뉴 알림 받기',{exact:true}).check();await expect.poll(()=>commands(page,'mealSettings')).toContainEqual({action:'mealSettings',settings:{decision:'ON'}});
+  await d.getByLabel('301동식당',{exact:true}).check();await expect.poll(()=>commands(page,'mealSettings')).toContainEqual({action:'mealSettings',settings:{restaurants:['b301']}});
+  await d.getByLabel('점심 알림 시각',{exact:true}).fill('12:10');await expect.poll(()=>commands(page,'mealSettings')).toContainEqual({action:'mealSettings',settings:{minutes:{lunch:730}}});
+  await d.getByLabel('주말에도 받기',{exact:true}).check();await expect.poll(()=>commands(page,'mealSettings')).toContainEqual({action:'mealSettings',settings:{weekends:true}});
+  await d.getByRole('radio',{name:'숲 아이콘'}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__controls)).toContainEqual(['appIcon','forest']);
+  await expect(page.locator('html')).toHaveAttribute('data-app-icon','forest');await expect(d.getByRole('radio',{name:'숲 아이콘'})).toHaveAttribute('aria-checked','true');
+  await expect(page.locator('.brand .robot .robot-body')).toHaveCSS('fill','rgb(124, 207, 174)');
+  await page.screenshot({path:'../build/reports/settings-meal-icon.png'});
 });

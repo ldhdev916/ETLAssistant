@@ -1,4 +1,5 @@
 const fs=require('node:fs');
+const {appIconId}=require('./icon-colors.cjs');
 const DEFAULT_NAME='영민이';
 function displayName(value) {
   if(typeof value!=='string'||/[\u0000-\u001f\u007f]/u.test(value))return null;
@@ -6,8 +7,8 @@ function displayName(value) {
   return name.length>0&&name.length<=24?name:null;
 }
 function readAppearance(file) {
-  try {const value=JSON.parse(fs.readFileSync(file,'utf8'));return {pet:value.pet!==false,displayName:displayName(value.displayName)||DEFAULT_NAME,petMotion:petMotion(value.petMotion)||'system'};}
-  catch {return {pet:true,displayName:DEFAULT_NAME,petMotion:'system'};}
+  try {const value=JSON.parse(fs.readFileSync(file,'utf8'));return {pet:value.pet!==false,displayName:displayName(value.displayName)||DEFAULT_NAME,petMotion:petMotion(value.petMotion)||'system',appIcon:appIconId(value.appIcon)||'default'};}
+  catch {return {pet:true,displayName:DEFAULT_NAME,petMotion:'system',appIcon:'default'};}
 }
 function petMotion(value) {return ['system','on','off'].includes(value)?value:null;}
 function saveAppearance(file,value) {

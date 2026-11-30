@@ -15,6 +15,8 @@ import {sessionSuggestion} from './Suggestion';
 import {Markdown} from './Markdown';
 import {Preview} from './Preview';
 import {Settings,Onboarding,ProjectEditor,AgendaDialog,SessionDialog} from './Dialogs';
+import {MealView,MealPrompt} from './MealDialogs';
+import {useAppIconTheme} from './AppIcon';
 const effortNames:Record<string,string>={none:'끔',minimal:'최소',low:'낮음',medium:'보통',high:'높음',xhigh:'매우 높음',max:'최대',ultra:'울트라'};
 export function App() {
   const [state,setState]=useState<State>(initialState);const [shell,setShell]=useState<ShellState>({pet:true});
@@ -27,6 +29,7 @@ export function App() {
   const {setTheme,theme:resolvedTheme}=useThemeControl();
   useEffect(()=>{setTheme(state.school.settings.theme);},[setTheme,state.school.settings.theme]);
   useEffect(()=>{document.documentElement.dataset.youngminiTheme=resolvedTheme||'light';},[resolvedTheme]);
+  useAppIconTheme(shell.appIcon);
   return <NameContext.Provider value={name}>{pet?<Pet state={state} paused={!shell.pet} motionPolicy={shell.petMotion||'system'}/>:<Workspace state={state} shell={shell}/>}</NameContext.Provider>;
 }
 function Workspace({state,shell}:{state:State;shell:ShellState}) {
@@ -37,10 +40,12 @@ function Workspace({state,shell}:{state:State;shell:ShellState}) {
   const [sessionAction,setSessionAction]=useState<{id:string;mode:'rename'|'delete'}|null>(null);
   const managed=state.sessions.find(s=>s.id===sessionAction?.id);
   const [schoolView,setSchoolView]=useState<'timetable'|'scores'|null>(null);
+  const [mealView,setMealView]=useState(false),[mealPromptClosed,setMealPromptClosed]=useState(false);
   const selected=state.sessions.find(s=>s.id===state.activeChatId),project=state.projects.find(p=>p.id===state.activeProjectId)||state.projects[0];
   const running=state.sessions.filter(s=>s.phase==='running').length;
   useEffect(()=>{if(shell.openAgenda)setAgenda({tab:'schedule'});},[shell.openAgenda]);
   useEffect(()=>{if(shell.openChat)setHome(false);},[shell.openChat]);
+  useEffect(()=>{if(shell.openMeal)setMealView(true);},[shell.openMeal]);
   useEffect(()=>{
     const valid=new Set(state.sessions.flatMap(s=>[...s.artifacts,...s.draftImages]).map(a=>a.id));
     if(tabs.some(t=>!valid.has(t.id))){const next=tabs.filter(t=>valid.has(t.id));setTabs(next);if(!valid.has(activeFile))setActiveFile(next.at(-1)?.id||'');}
@@ -51,7 +56,7 @@ function Workspace({state,shell}:{state:State;shell:ShellState}) {
   return <div className="workspace"><aside className="sidebar">
     <div className="brand"><Robot/><span title={name}>{name}</span></div>
     <button className={`home-nav ${home?'selected':''}`} aria-label="홈" aria-current={home?'page':undefined} onClick={()=>{command({action:'cancelApprovals',chatId:state.activeChatId});setHome(true);}}><SidebarIcon kind="home"/>홈</button>
-    <div className="school-nav"><button onClick={()=>setSchoolView('timetable')}><SidebarIcon kind="calendar"/>시간표</button><button onClick={()=>setSchoolView('scores')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M4 20h16M7 16v-5m5 5V5m5 11V8"/></svg>성적 통계</button></div>
+    <div className="school-nav"><button onClick={()=>setSchoolView('timetable')}><SidebarIcon kind="calendar"/>시간표</button><button onClick={()=>setSchoolView('scores')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M4 20h16M7 16v-5m5 5V5m5 11V8"/></svg>성적 통계</button><button onClick={()=>setMealView(true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 3v8m-2.5-8v5a2.5 2.5 0 0 0 5 0V3M7 11v10m10-18c-2 1.5-3 4-3 7v3h3m0-10v18"/></svg>학식</button></div>
     <Button fullWidth onClick={()=>navigate({action:'newChat'})}>＋ 새 대화</Button>
     <div className="sidebar-section-heading"><span>프로젝트</span><IconButton size="small" aria-label="프로젝트 추가" onClick={()=>setEditing(null)}>＋</IconButton></div>
     <nav className="project-list" aria-label="프로젝트와 세션">{state.projects.map(p=>{
@@ -68,7 +73,7 @@ function Workspace({state,shell}:{state:State;shell:ShellState}) {
     <UpdateNotice shell={shell} enabled={state.school.settings.updates}/>
     {(state.error||shell.error)&&<div className="error-banner" role="alert"><span>{state.error||shell.error}</span>{!state.ready&&!state.starting&&<TextButton onClick={()=>command({action:'start'})}>다시 연결</TextButton>}<IconButton aria-label="오류 닫기" size="small" onClick={()=>command({action:'dismissError'})}>×</IconButton></div>}
     {home?<Dashboard state={state} onAsk={id=>navigate({action:'askAnnouncement',id})} onSettings={()=>setSettings(true)} onAgenda={setAgenda} onChat={id=>navigate({action:'openChat',chatId:id})}/>:<div className={`work-content ${tabs.length?'has-preview':''}`}>{selected?<ChatPane key={selected.id} session={selected} state={state} onSettings={()=>setSettings(true)} onPreview={preview}/>:<div className="loading-line"><Loading size={20}/>{state.status}</div>}{!!tabs.length&&<Preview files={tabs} active={activeFile} onSelect={setActiveFile} onClose={closePreview}/>}</div>}
-  </main>{schoolView&&<SchoolDialog state={state} view={schoolView} onClose={()=>setSchoolView(null)}/ >}{sessionAction&&managed&&<SessionDialog key={`${managed.id}:${sessionAction.mode}`} session={managed} mode={sessionAction.mode} onClose={()=>setSessionAction(null)}/>}<Settings state={state} shell={shell} open={settings} onClose={()=>setSettings(false)} onGuide={()=>{setSettings(false);setGuide(true);}}/><Onboarding state={state} shell={shell} open={guide||(!state.starting&&!state.agenda.settings.onboarded&&!dismissGuide)} onClose={()=>{setGuide(false);setDismissGuide(true);}}/>{editing!==undefined&&<ProjectEditor key={editing?.id||'new'} project={editing} state={state} onClose={()=>setEditing(undefined)}/ >}{agenda&&<AgendaDialog state={state} target={agenda} onClose={()=>setAgenda(null)}/>}</div>;
+  </main>{schoolView&&<SchoolDialog state={state} view={schoolView} onClose={()=>setSchoolView(null)}/ >}{mealView&&<MealView state={state} onClose={()=>setMealView(false)} onSettings={()=>{setMealView(false);setSettings(true);}}/>}{state.ready&&state.meal.askNow&&state.agenda.settings.onboarded&&!mealPromptClosed&&!dismissGuide&&!guide&&!settings&&!agenda&&!schoolView&&!mealView&&editing===undefined&&!sessionAction&&<MealPrompt state={state} onClose={()=>setMealPromptClosed(true)}/>}{sessionAction&&managed&&<SessionDialog key={`${managed.id}:${sessionAction.mode}`} session={managed} mode={sessionAction.mode} onClose={()=>setSessionAction(null)}/>}<Settings state={state} shell={shell} open={settings} onClose={()=>setSettings(false)} onGuide={()=>{setSettings(false);setGuide(true);}}/><Onboarding state={state} shell={shell} open={guide||(!state.starting&&!state.agenda.settings.onboarded&&!dismissGuide)} onClose={()=>{setGuide(false);setDismissGuide(true);}}/>{editing!==undefined&&<ProjectEditor key={editing?.id||'new'} project={editing} state={state} onClose={()=>setEditing(undefined)}/ >}{agenda&&<AgendaDialog state={state} target={agenda} onClose={()=>setAgenda(null)}/>}</div>;
 }
 function ChatPane({session,state,onSettings,onPreview}:{session:Session;state:State;onSettings:()=>void;onPreview:(file:Artifact)=>void}) {
   const name=useAssistantName();
