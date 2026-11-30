@@ -26,6 +26,10 @@ public final class Toolbox: @unchecked Sendable {
     let studyEnabled: @Sendable () -> Bool
     /// 공개 기출 자료 사이트 클라이언트(테스트에서 가짜 세션을 넣는다).
     let study: StudyClient
+    /// 학식 메뉴(받아 둔 메뉴 + 생협 식단 페이지). 앱의 학식 알림과 같은 저장소.
+    let meals: MealMenuService
+    /// 학식 알림 설정(고른 식당을 결과에 favorite로 표시).
+    let mealSettings: @Sendable () -> MealSettings
 
     static let MAX_GET_CHARS = 200_000
     static let DETAIL_LIMIT = 40
@@ -45,7 +49,9 @@ public final class Toolbox: @unchecked Sendable {
                 userFolderLabel: String = EtlDownloads.userFolderLabel,
                 clock: @escaping @Sendable () -> Date = { Date() },
                 studyEnabled: @escaping @Sendable () -> Bool = { StudySettings().enabled },
-                study: StudyClient = StudyClient()) {
+                study: StudyClient = StudyClient(),
+                meals: MealMenuService = MealMenuService(),
+                mealSettings: @escaping @Sendable () -> MealSettings = { MealSettingsStore().load() }) {
         self.tokens = tokens
         self.makeClient = makeClient
         self.approvals = approvals
@@ -58,6 +64,8 @@ public final class Toolbox: @unchecked Sendable {
         self.clock = clock
         self.studyEnabled = studyEnabled
         self.study = study
+        self.meals = meals
+        self.mealSettings = mealSettings
     }
 
     // MARK: 앱 계약
@@ -157,6 +165,7 @@ public final class Toolbox: @unchecked Sendable {
             if let r = try await callBoardPdf(name, args) { return r }
             if let r = try await callCalendar(name, args) { return r }
             if let r = try await callStudy(name, args) { return r }
+            if let r = try await callMeal(name, args) { return r }
             throw EtlException("알 수 없는 도구입니다: \(name)")
         }
     }

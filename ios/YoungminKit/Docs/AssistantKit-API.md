@@ -217,3 +217,15 @@ Kotlin `etl/Board.kt` → ETLKit `BoardLogic.swift`·`BoardClient.swift`, `pdf/P
 - 도구: `study_search(query, course_id?, materials?, site?, limit?)`, `study_fetch(url, max_chars?)`. 이름·설명·스키마·결과 키·한국어 문구는 안드로이드와 같다.
 - 받은 PDF는 `etl-files/study/`(`EtlFiles.STUDY_DIR`)에 두고 `EtlFiles.isPrivateRead`라 쪽 미리보기·파일 카드가 없다. 14일 정리는 다른 작업 파일과 같다.
 - 테스트: `Tests/AssistantKitTests/StudyTests.swift`(고정 응답 `Fixtures/`는 실제 MIT 응답, 안드로이드와 같은 파일).
+
+## 학식 메뉴 도구 (`ToolboxMeal.swift`·`MealClient.swift`, 2026-11-30)
+
+| Swift | 설명 |
+|---|---|
+| `final class MealClient` (`init(session:resolve:)`, `url(_:)`, `fetch(_:nowMs:) -> MealDay`) | `https://snuco.snu.ac.kr/foodmenu/?date=YYYY-MM-DD` GET만(외부 접속 예외 셋째). 리다이렉트는 오류, 쿠키·캐시·토큰 없음, 사설망 주소 거부(`StudyLogic.isPublicAddress`), 2MB·15초, 동시 1개, 일반 User-Agent. 표를 못 찾으면 오류 |
+| `final class MealMenuService` (`day(_:now:maxAgeMs:) -> (day, stale)`, `refresh(_:now:)`, `cached(_:)`) | 받아 둔 메뉴(NotifyKit `MealMenuStore`)를 먼저 쓰고 6시간 지났으면 받는다. 실패하면 받아 둔 것(stale) 또는 오류. `refresh`는 실패 뒤 30분 쉼 |
+| `enum MealToolLogic` (`date`, `kinds`, `result`) | `snu_menu` 인자(today/tomorrow/YYYY-MM-DD, 7일 전~14일 뒤; breakfast/lunch/dinner/all)와 결과 모양(고른 식당 먼저, `favorite`, `fixed_menu`, `hint`·`note`) |
+
+- 도구: `snu_menu(date?, meal?, restaurant?)`(읽기 전용, `restaurant: "mine"`은 학식 알림에서 고른 식당만). 지침 "학식 메뉴" 절.
+- `Toolbox.init`의 `meals`·`mealSettings`(기본: UserDefaults `meal_menu`·`meal_settings`). 앱은 `MealSync.service`를 넘겨 알림과 저장소를 같이 쓴다.
+- 테스트: `Tests/AssistantKitTests/MealToolTests.swift`.
