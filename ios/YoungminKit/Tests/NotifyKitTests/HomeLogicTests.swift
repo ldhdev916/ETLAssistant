@@ -140,7 +140,7 @@ import ETLKit
     @Test func timetableHiddenCourseIsLeftOutAndEmptyDayIsHonest() {
         let w = weekly(course(1, "2026-2 조교 과목 (001)", "월", "10:00", "11:00"), course(2, "2026-2 수요일 과목 (001)", "수", "10:00", "11:00"))
         let filter = CourseFilter().with(CourseRef(1, "조교 과목"), .HIDE, hideFromTimetable: true)
-        #expect(build(weekly: w, filter: filter).classes == [], "시간표는 있지만 오늘 보일 수업이 없다")
+        #expect(build(filter: filter, weekly: w).classes == [], "시간표는 있지만 오늘 보일 수업이 없다")
     }
 
     // MARK: 토큰 없음·가상 eTL
@@ -243,9 +243,11 @@ import ETLKit
         #expect(second.last?.title == "기말시험 안내(수정)")
         // 저장·읽기 왕복, 예전 저장본(공지 없음)도 그대로 읽힌다.
         let json = SnapshotCacheLogic.toJson(CachedSnapshot(now.epochMilli, [asg(1, 1, h(2))], second))
-        #expect(try #require(SnapshotCacheLogic.fromJson(json)).announcements == second)
+        let back = try #require(SnapshotCacheLogic.fromJson(json))
+        #expect(back.announcements == second)
         let old = #"{"version":1,"takenAt":1,"assignments":[]}"#
-        #expect(try #require(SnapshotCacheLogic.fromJson(old)).announcements.isEmpty)
+        let legacy = try #require(SnapshotCacheLogic.fromJson(old))
+        #expect(legacy.announcements.isEmpty)
     }
 
     // MARK: 학식
