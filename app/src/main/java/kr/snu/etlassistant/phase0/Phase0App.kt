@@ -5,6 +5,8 @@ import android.app.Application
 class Phase0App : Application() {
     override fun onCreate() {
         super.onCreate()
+        // 가상 eTL 상태를 가장 먼저 정한다(끝내기로 했으면 다른 것이 뜨기 전에 가상 데이터를 지운다).
+        kr.snu.etlassistant.etl.DemoMode.init(this)
         kr.snu.etlassistant.chat.AppAppearance.apply(kr.snu.etlassistant.chat.AppAppearance.load(this))
         CodexRunner.init(this)
         // 서울대 로그인 화면이 도중에 강제로 끝났으면 남은 로그인 쿠키를 지운다(흔적이 있을 때만 WebView를 건드린다).

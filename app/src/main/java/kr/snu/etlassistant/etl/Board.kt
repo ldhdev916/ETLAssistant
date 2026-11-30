@@ -438,6 +438,7 @@ class BoardClient(private val etl: EtlClient, private val owner: String, private
     private fun http(url: String, method: String, headers: Map<String, String>, body: String?, what: String): Resp {
         val u = URL(url)
         if ("${u.protocol}://${u.authority}" != BoardLogic.BASE) throw EtlException(LAUNCH_FAILED, "board-launch")
+        EtlClient.requireReal() // 가상 eTL에는 게시판(LearningX)이 없다. 실제 서버로 나가지 않는다.
         return EtlClient.gated {
             val c = u.openConnection() as HttpURLConnection
             try {

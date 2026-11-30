@@ -107,6 +107,7 @@ class SettingsActivity : AppCompatActivity(), CodexSession.Listener {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://myetl.snu.ac.kr/profile/settings")))
             },
             loginWithSnu = { etlLogin.launch(Unit) },
+            leaveDemo = { kr.snu.etlassistant.etl.DemoMode.leaveAndRestart(this) },
             readClipboard = ::readClipboardText,
             updateNotify = ::updateNotify,
             pickTime = ::pickTime,
@@ -296,6 +297,7 @@ class SettingsActivity : AppCompatActivity(), CodexSession.Listener {
         state.casualTone = AppSettings.casualTone
         state.studyLookup = kr.snu.etlassistant.study.StudySettings(this).enabled
         state.hasEtlToken = EtlService.tokens(this).hasToken()
+        state.demoMode = kr.snu.etlassistant.etl.DemoMode.active
     }
 
     /** @return 저장했으면 true(입력칸을 비운다). */

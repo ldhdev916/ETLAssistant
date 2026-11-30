@@ -990,6 +990,7 @@ class EtlTools(private val context: Context, private val tokenStore: TokenStore)
                 sink.finish()
                 savedTo = sink.shownPath
                 phoneUri = sink.uri
+                DemoMode.recordSaved(context, sink.uri) // 가상 eTL에서 받은 파일은 끝낼 때 같이 지운다
             } catch (e: Exception) {
                 sink.abort()
                 phoneError = "폰 사본을 저장하지 못했습니다(${e.javaClass.simpleName}). 작업 폴더 사본은 있습니다"

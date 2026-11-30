@@ -887,7 +887,13 @@ object CodexSession {
      * 말투 지침. 기본 규칙(해요체, 짧고 담백, 정확성 우선)은 AGENTS.md에 있고, 여기서는 설정의 "반말로 대화"에 따라
      * 어느 쪽을 쓸지만 정한다. 턴마다 thread/resume에 실어 보내 기존 대화에도 다음 턴부터 반영되게 한다.
      */
-    private fun toneInstructions(): String = if (AppSettings.casualTone) {
+    /** 대화별 지침: 말투 + (가상 eTL이면) 지금 보는 자료가 가상이라는 안내. */
+    private fun toneInstructions(): String = toneOnly() + if (kr.snu.etlassistant.etl.DemoMode.active) {
+        "\n\n가상 eTL: 지금은 학교 계정 없이 써 보는 가상 eTL이다. eTL 도구가 주는 과목·과제·공지·성적·파일·시간표는 이 폰에서 만든 가상 자료이고 실제 학교 자료가 아니다. " +
+            "도구는 평소처럼 쓰되, 사용자가 실제 자료로 오해하지 않게 필요할 때 가상 자료라고 밝힌다. 게시판·수강편람 강의계획서·캘린더·실제 eTL 링크 열기는 가상 eTL에서 쓸 수 없다고 안내한다."
+    } else ""
+
+    private fun toneOnly(): String = if (AppSettings.casualTone) {
         "말투: 사용자가 설정에서 \"반말로 대화\"를 켰다. 지금부터 친구처럼 반말(\"~야\", \"~해\", \"~할까?\")로 답한다. " +
             "앞선 답이 해요체였어도 이번 답부터 반말로 쓴다. 짧고 담백하게 쓰고, 과한 이모지·감탄사·인사말은 넣지 않으며, 정확성을 먼저 지킨다. " +
             "예: \"이번 주 마감은 2개야. 회로이론 HW5가 내일 23:59까지라 제일 급해.\""

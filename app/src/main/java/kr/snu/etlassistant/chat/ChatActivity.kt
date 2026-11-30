@@ -551,6 +551,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
 
     /** 지금 상태에 맞는 안내를 위쪽 배너로 보여 준다. 누르면 해당 화면으로 가거나 다시 시도한다. */
     private fun updateBanner() {
+        vm.demoMode = kr.snu.etlassistant.etl.DemoMode.active
         vm.banner = ChatLogic.banner(
             hasToken = EtlService.tokens(this).hasToken(),
             state = CodexSession.state,

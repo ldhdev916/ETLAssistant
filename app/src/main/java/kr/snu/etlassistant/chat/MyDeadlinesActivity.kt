@@ -330,6 +330,7 @@ class MyDeadlinesActivity : AppCompatActivity() {
 
     /** 캘린더 앱의 일정 추가 화면을 연다(권한 없음, 사용자가 저장). 반복 내 마감은 반복 규칙을 함께 넘긴다. */
     private fun addToCalendar(r: Agenda.Row) {
+        if (kr.snu.etlassistant.etl.DemoMode.active) return toast(kr.snu.etlassistant.etl.DemoMode.NO_CALENDAR)
         val intent = when (r.kind) {
             Agenda.Kind.MINE, Agenda.Kind.EXAM -> r.mine?.let { occ -> seriesOf(occ)?.let { kr.snu.etlassistant.calendar.CalendarExport.insertIntentFor(it, occ.takeIf { occ.occurrence != null }) } }
             Agenda.Kind.ASSIGNMENT -> cached?.assignments?.firstOrNull { "assignment-${it.courseId}-${it.assignmentId}" == r.id }

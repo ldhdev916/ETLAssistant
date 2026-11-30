@@ -78,6 +78,28 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     val tokenSaved: Boolean get() = tokenState is TokenState.Saved
 
+    // ---- 가상 eTL(2026-11-30) ----
+    /** 가상 eTL을 쓰는 중인가(안내를 다시 볼 때도 eTL 연결 단계가 이것으로 갈린다). */
+    var demoMode by mutableStateOf(kr.snu.etlassistant.etl.DemoMode.active)
+        private set
+    /** "가상 eTL로 테스트하기"를 보일지: 처음 쓰는 폰(토큰·실제 데이터 없음)일 때만. */
+    var canEnterDemo by mutableStateOf(kr.snu.etlassistant.etl.DemoMode.canEnter(app))
+        private set
+
+    /** 가상 eTL을 켠다. 실제 토큰 저장소는 건드리지 않고, 이후 조회는 기기 안의 가상 자료로만 간다. */
+    fun enterDemo() {
+        if (kr.snu.etlassistant.etl.DemoMode.enter(getApplication())) {
+            demoMode = true
+            canEnterDemo = false
+            tokenInput = ""
+            showPaste = false
+            tokenState = TokenState.Saved(null)
+        } else {
+            canEnterDemo = false
+            tokenState = TokenState.Error("이 폰에는 이미 쓰던 데이터가 있어서 가상 eTL을 켤 수 없어요")
+        }
+    }
+
     /** 이미 저장된 토큰이 있는가(안내를 다시 보는 기존 사용자). */
     val hasStoredToken: Boolean get() = EtlService.tokens(getApplication()).hasToken()
 

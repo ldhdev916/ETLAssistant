@@ -20,9 +20,9 @@ open class SecretStore(context: Context, private val alias: String, private val 
 
     private val prefs = context.applicationContext.getSharedPreferences("etl_secure", Context.MODE_PRIVATE)
 
-    fun has(): Boolean = prefs.contains(blobKey)
+    open fun has(): Boolean = prefs.contains(blobKey)
 
-    fun save(token: String) {
+    open fun save(token: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val ct = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
@@ -33,7 +33,7 @@ open class SecretStore(context: Context, private val alias: String, private val 
     }
 
     /** 저장된 토큰. 없거나 복호화에 실패하면 null(키가 바뀐 경우 등). */
-    fun load(): String? {
+    open fun load(): String? {
         val b64 = prefs.getString(blobKey, null) ?: return null
         return try {
             val blob = Base64.decode(b64, Base64.NO_WRAP)
@@ -46,7 +46,7 @@ open class SecretStore(context: Context, private val alias: String, private val 
         }
     }
 
-    fun clear() {
+    open fun clear() {
         // Destroy the decryption key too: even a failed preferences commit cannot revive a logged-out secret.
         KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null); deleteEntry(alias) }
         if (!prefs.edit().remove(blobKey).commit()) throw java.io.IOException("로그인 정보를 지우지 못했어요")
@@ -74,9 +74,24 @@ open class SecretStore(context: Context, private val alias: String, private val 
     }
 }
 
-/** eTL 액세스 토큰. */
+/**
+ * eTL 액세스 토큰.
+ *
+ * 가상 eTL 모드([EtlClient.demo])에서는 **저장소를 읽지도 쓰지도 않는다**: 자리 표시 토큰([EtlClient.DEMO_TOKEN])만 돌려주고
+ * 저장·삭제는 하지 않는다. 그 토큰으로 만든 [EtlClient]는 가상 응답기로만 간다.
+ */
 class TokenStore(context: Context) : SecretStore(context, "etl_token_key", "token_blob") {
     fun hasToken(): Boolean = has()
+    override fun has(): Boolean = EtlClient.demo != null || super.has()
+    override fun load(): String? = if (EtlClient.demo != null) EtlClient.DEMO_TOKEN else super.load()
+    override fun save(token: String) {
+        if (EtlClient.demo != null) throw java.io.IOException("가상 eTL 사용 중에는 토큰을 저장하지 않아요")
+        super.save(token)
+    }
+    override fun clear() {
+        if (EtlClient.demo != null) return
+        super.clear()
+    }
 }
 
 /** 사용자가 직접 넣는 OpenAI API 키(고급 옵션). Codex에는 환경변수로만 넘기고 auth.json에는 남기지 않는다. */

@@ -18,6 +18,18 @@ open class EtlException(message: String, val kind: String = "error") : Exception
 class EtlAuthException(message: String) : EtlException(message, "auth")
 
 /**
+ * 가상 eTL(심사·체험용, 2026-11-30)이 [EtlClient]의 네트워크를 대신하는 자리. [EtlClient.demo]에 꽂혀 있는 동안
+ * 이 프로세스의 모든 [EtlClient]는 여기로만 묻고 **실제 서버로는 연결을 열지 않는다**(없는 경로는 오류, 대체 요청 없음).
+ */
+interface EtlBackend {
+    /** `/api/v1/...` 경로(쿼리 포함)의 응답(JSONObject 또는 JSONArray). 없는 경로는 [EtlException]. */
+    fun get(pathAndQuery: String): Any
+
+    /** 파일 주소의 내용을 [out]에 쓴다. 없는 파일은 [EtlException]. */
+    fun download(rawUrl: String, out: OutputStream, maxBytes: Long): EtlClient.Download
+}
+
+/**
  * eTL(Canvas) 읽기 전용 클라이언트. **GET만** 보낸다.
  *
  * - 토큰은 [origin]에만 보낸다. 페이지 링크나 리다이렉트가 다른 곳을 가리키면 토큰 없이 처리하거나 중단한다.
@@ -29,15 +41,23 @@ class EtlClient(token: String, private val origin: String = BASE_URL) {
 
     private val tokenValue: String
 
+    /** 가상 eTL이면 그 응답기. null이면 실제 eTL. 만들 때 한 번 정하고 바꾸지 않는다. */
+    private val fake: EtlBackend?
+
     init {
         if (!TOKEN_RE.matches(token)) throw EtlException("eTL 토큰이 없거나 형식이 올바르지 않아요")
+        fake = backendFor(token, demo)
         tokenValue = token
     }
 
     data class Download(val bytes: Long, val sha256: String)
 
     /** `/api/v1/...` 경로 하나를 GET한다. 결과는 JSONObject 또는 JSONArray. */
-    fun get(path: String): Any = requestJson(resolveApi(path)).first
+    fun get(path: String): Any {
+        val url = resolveApi(path)
+        fake?.let { return it.get(path) }
+        return requestJson(url).first
+    }
 
     fun getObject(path: String): JSONObject =
         get(path) as? JSONObject ?: throw EtlException("객체가 아닌 응답: ${pathOnly(path)}")
@@ -46,6 +66,11 @@ class EtlClient(token: String, private val origin: String = BASE_URL) {
     fun getAll(path: String): List<JSONObject> {
         val out = mutableListOf<JSONObject>()
         var url = resolveApi(path)
+        fake?.let { backend ->
+            val arr = backend.get(path) as? JSONArray ?: throw EtlException("목록이 아닌 응답: ${pathOnly(path)}")
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out += it }
+            return out
+        }
         repeat(MAX_PAGES) {
             val (data, link) = requestJson(url)
             val arr = data as? JSONArray ?: throw EtlException("목록이 아닌 응답: ${pathOnly(url)}")
@@ -67,6 +92,7 @@ class EtlClient(token: String, private val origin: String = BASE_URL) {
      * Authorization은 eTL origin 요청에만 붙인다(서명된 스토리지 URL에는 붙이지 않는다).
      */
     fun download(rawUrl: String, out: OutputStream, maxBytes: Long = MAX_DOWNLOAD): Download {
+        fake?.let { return it.download(rawUrl, out, maxBytes) }
         var url = resolveUrl("$origin/", rawUrl)
         if (!sameOrigin(url, origin)) throw EtlException("다운로드 주소가 eTL이 아니에요")
         val shownPath = URL(url).path
@@ -121,6 +147,8 @@ class EtlClient(token: String, private val origin: String = BASE_URL) {
     }
 
     private fun open(url: String, withToken: Boolean, json: Boolean, readTimeoutMs: Int = READ_TIMEOUT_MS): HttpURLConnection {
+        // 가상 eTL에서는 어떤 연결도 열지 않는다(위에서 이미 갈라지지만 마지막 지점에서도 막는다).
+        if (fake != null || demo != null) throw EtlException(DEMO_NO_NETWORK, "fake-blocked")
         // 인증을 붙이는 마지막 지점에서도 origin을 확인한다. 리다이렉트는 호출자가 직접 처리한다.
         if (withToken && !sameOrigin(url, origin)) throw EtlException("eTL 밖으로 인증 정보를 보낼 수 없어요")
         val c = URL(url).openConnection() as HttpURLConnection
@@ -182,6 +210,30 @@ class EtlClient(token: String, private val origin: String = BASE_URL) {
 
     companion object {
         const val BASE_URL = "https://myetl.snu.ac.kr"
+
+        /** 가상 eTL의 자리 표시 토큰. 실제 서버로는 절대 보내지 않는다([backendFor]). */
+        const val DEMO_TOKEN = "youngmin-fake-etl-local-only"
+        const val DEMO_NO_NETWORK = "가상 eTL 사용 중에는 실제 eTL에 연결하지 않아요"
+
+        /**
+         * 가상 eTL 응답기. null이 아니면 이 프로세스는 가상 eTL 모드다(앱 시작 때와 가상 eTL에 들어갈 때만 정한다).
+         * 게시판·수강편람·토큰 발급처럼 이 클라이언트 밖에서 학교 서버로 나가는 코드도 이 값을 보고 멈춘다([requireReal]).
+         */
+        @Volatile var demo: EtlBackend? = null
+
+        /**
+         * 이 토큰으로 만든 클라이언트가 쓸 응답기(null = 실제 eTL). 모드와 토큰이 어긋나면 만들지 않는다:
+         * 가상 모드에서 실제 토큰(실제 서버로 나갈 수 있음), 실제 모드에서 가상 토큰(자리 표시 값을 서버로 보내게 됨).
+         */
+        internal fun backendFor(token: String, demo: EtlBackend?): EtlBackend? {
+            if ((token == DEMO_TOKEN) != (demo != null)) throw EtlException(if (demo != null) DEMO_NO_NETWORK else "가상 eTL이 꺼져 있어요. eTL에 다시 연결해 주세요", "fake-blocked")
+            return demo
+        }
+
+        /** 가상 eTL 모드면 [EtlException]. 이 클라이언트를 거치지 않고 학교 서버로 연결을 여는 곳 바로 앞에서 부른다. */
+        fun requireReal() {
+            if (demo != null) throw EtlException(DEMO_NO_NETWORK, "fake-blocked")
+        }
         const val MAX_PAGES = 20
         const val MAX_REDIRECTS = 5
         /** 연결·응답 대기. 응답 없는 요청을 20초씩 기다리던 것을 줄였다(비서의 답이 그만큼 늦어진다). */

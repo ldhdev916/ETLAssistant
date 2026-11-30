@@ -113,6 +113,7 @@ object CalendarExport {
         val app = context.applicationContext
         val s = settings(app)
         if (!s.enabled) return null
+        if (kr.snu.etlassistant.etl.DemoMode.active) return null // 가상 일정은 실제 캘린더에 넣지 않는다
         if (!hasPermission(app)) return disableForPermission(app)
         return try {
             sync(app, s, now)
@@ -246,6 +247,7 @@ object CalendarExport {
     @Synchronized
     fun enable(context: Context, s: CalendarExportSettings): String? {
         val app = context.applicationContext
+        if (kr.snu.etlassistant.etl.DemoMode.active) return kr.snu.etlassistant.etl.DemoMode.NO_CALENDAR
         if (!hasPermission(app)) return "캘린더 권한이 필요해요"
         return try {
             val cr = app.contentResolver

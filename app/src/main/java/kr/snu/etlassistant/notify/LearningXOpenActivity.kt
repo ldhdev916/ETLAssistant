@@ -13,6 +13,11 @@ class LearningXOpenActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
+            // 가상 eTL의 과제·공지 주소는 실제 eTL에 없는 것이다. 열지 않고 알려만 준다.
+            if (kr.snu.etlassistant.etl.DemoMode.active && isSchoolUrl(intent.dataString)) {
+                Toast.makeText(this, kr.snu.etlassistant.etl.DemoMode.NO_LINK, Toast.LENGTH_LONG).show()
+                return
+            }
             val url = LearningXLink.webUrl(intent.dataString) ?: return
             val appUrl = LearningXLink.fromWebUrl(url) ?: return
             val opened = open(Intent(Intent.ACTION_VIEW, Uri.parse(appUrl)).setPackage(LearningXLink.PACKAGE))
@@ -39,7 +44,12 @@ class LearningXOpenActivity : Activity() {
         fun intent(context: Context, url: String): Intent {
             val etlUrl = LearningXLink.webUrl(url)
             return if (etlUrl != null) Intent(context, LearningXOpenActivity::class.java).setData(Uri.parse(etlUrl))
+            // 가상 eTL: LearningX로 못 바꾸는 학교 주소도 브라우저로 보내지 않고 이 화면에서 막는다.
+            else if (kr.snu.etlassistant.etl.DemoMode.active && isSchoolUrl(url)) Intent(context, LearningXOpenActivity::class.java).setData(Uri.parse(url))
             else Intent(Intent.ACTION_VIEW, Uri.parse(url))
         }
+
+        /** 서울대 사이트(eTL·LearningX·수강편람 등) 주소인가. 읽을 수 없는 주소는 false. */
+        fun isSchoolUrl(url: String?): Boolean = LearningXLink.isSchoolHost(runCatching { java.net.URI(url ?: "").host }.getOrNull())
     }
 }

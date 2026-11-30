@@ -72,6 +72,8 @@ class CalendarAssistant(private val context: Context) {
     val names = setOf("calendar_events", "calendar_add", "calendar_update", "calendar_delete")
 
     fun call(name: String, args: JSONObject): JSONObject = try {
+        // 가상 eTL: 실제 캘린더를 읽지도 쓰지도 않는다.
+        if (kr.snu.etlassistant.etl.DemoMode.active) throw EtlException("가상 eTL 사용 중에는 캘린더 도구를 쓸 수 없어요. 실제 캘린더는 건드리지 않는다고 사용자에게 알려 주세요.")
         val s = CalendarReader.settings(app)
         if (!s.assistantEnabled) throw EtlException("캘린더 도구가 꺼져 있어요. 사용자에게 앱의 설정 → 캘린더 연동 → '비서가 캘린더 보고 등록하기'를 켜 달라고 안내하세요.")
         if (s.calendarIds.isEmpty()) throw EtlException("비서가 볼 캘린더가 골라져 있지 않아요. 설정 → 캘린더 연동에서 캘린더를 골라 달라고 안내하세요.")

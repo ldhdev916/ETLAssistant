@@ -116,6 +116,8 @@ class SettingsState {
     /** 공개 기출 자료 찾기(MIT OCW 등, 기본 켬). */
     var studyLookup by mutableStateOf(true)
     var hasEtlToken by mutableStateOf(false)
+    /** 가상 eTL 사용 중(eTL 토큰 칸 대신 "가상 eTL 끝내기"를 보인다). */
+    var demoMode by mutableStateOf(false)
     /** eTL 토큰 붙여넣기 칸(브라우저에서 돌아왔을 때 클립보드로 채울 수 있게 여기에 둔다). */
     var etlTokenInput by mutableStateOf("")
     /** 붙여넣은 토큰을 eTL에 확인하는 중. */
@@ -166,6 +168,7 @@ class SettingsActions(
     val openEtlSettings: () -> Unit,
     /** 앱 안 서울대 로그인 화면으로 eTL을 연결한다. */
     val loginWithSnu: () -> Unit = {},
+    val leaveDemo: () -> Unit = {},
     val readClipboard: () -> String? = { null },
     val updateNotify: ((NotifySettings) -> NotifySettings) -> Unit,
     val pickTime: (initialMinutes: Int, onPicked: (Int) -> Unit) -> Unit,
@@ -635,6 +638,10 @@ private fun LoginPanel(prompt: SessionEvent.LoginPrompt, expiresAt: Long, a: Set
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EtlTokenSection(s: SettingsState, a: SettingsActions) {
+    if (s.demoMode) {
+        DemoEtlSection(a)
+        return
+    }
     var confirmDisconnect by remember { mutableStateOf(false) }
     Section("eTL 토큰") {
         SettingsCard {
@@ -700,6 +707,38 @@ private fun EtlTokenSection(s: SettingsState, a: SettingsActions) {
             },
             confirmButton = { WantedTextButton(text = "해제", onClick = { confirmDisconnect = false; a.clearEtlToken() }) },
             dismissButton = { WantedTextButton(text = "취소", onClick = { confirmDisconnect = false }) },
+        )
+    }
+}
+
+/** 가상 eTL 사용 중일 때의 eTL 칸: 토큰·서울대 로그인 대신 상태와 "가상 eTL 끝내기"만 둔다. */
+@Composable
+private fun DemoEtlSection(a: SettingsActions) {
+    var confirm by remember { mutableStateOf(false) }
+    Section("가상 eTL") {
+        SettingsCard {
+            StatusBanner(kr.snu.etlassistant.etl.DemoMode.LABEL, StatusTone.CAUTION)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "과목·과제·공지·성적·시간표는 이 폰에서 만든 가상 자료예요. 실제 eTL에는 연결하지 않고, 캘린더 연동과 eTL 링크 열기는 막아 두었어요. " +
+                    "비서의 답변은 로그인한 ChatGPT 계정으로 만들어요.",
+                style = DesignSystemTheme.typography.body2Regular,
+                color = DesignSystemTheme.colors.foregroundNeutralSecondary,
+            )
+            Spacer(Modifier.height(12.dp))
+            MainButton("가상 eTL 끝내기") { confirm = true }
+        }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("가상 eTL을 끝낼까요?") },
+            text = {
+                Text("가상 eTL에서 생긴 것을 이 폰에서 모두 지워요: 대화, 받은 파일과 만든 PDF, 내 마감·시험, 직접 넣은 수업과 보강·휴강, 성적 통계, 알림 기록, 과목별 알림·숨김 설정.\n\n" +
+                    "ChatGPT 로그인과 알림·화면 설정은 그대로 남아요. 앱이 다시 시작되고, eTL 연결 단계부터 다시 진행해요.")
+            },
+            confirmButton = { WantedTextButton(text = "끝내기", onClick = { confirm = false; a.leaveDemo() }) },
+            dismissButton = { WantedTextButton(text = "취소", onClick = { confirm = false }) },
         )
     }
 }

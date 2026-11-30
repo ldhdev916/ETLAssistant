@@ -488,14 +488,17 @@ object CatalogClient {
         }
     }
 
-    private fun connect(url: String, method: String): HttpURLConnection =
-        (URL(url).openConnection() as HttpURLConnection).apply {
+    private fun connect(url: String, method: String): HttpURLConnection {
+        // 가상 eTL에서는 수강편람(sugang·shine)에도 나가지 않는다. 시간표는 [FakeEtl.weekly]가 준다.
+        if (EtlClient.demo != null) throw IOException("수강편람은 가상 eTL에서 조회하지 않아요")
+        return (URL(url).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
             requestMethod = method
             useCaches = false
         }
+    }
 }
 
 /** 사용자가 넣은 보강·휴강(앱 내부 SharedPreferences). 30일 지난 항목은 저장할 때 정리한다. */
@@ -542,6 +545,12 @@ object Timetable {
 
     /** 이번 학기 과목과 수업. 하루 동안, 또는 수강 과목이 바뀔 때까지 캐시를 쓴다. 조회에 실패한 과목은 이전에 알던 수업을 남긴다. */
     fun weekly(etl: EtlClient, store: TimetableStore, nowMs: Long = System.currentTimeMillis(), force: Boolean = false): TimetableLogic.Weekly {
+        // 가상 eTL: 수강편람 대신 가상 시간표를 그대로 쓴다(직접 추가한 수업은 실제처럼 합친다).
+        (EtlClient.demo as? FakeEtl)?.let { fake ->
+            val w = fake.weekly(nowMs)
+            if (store.loadCatalog()?.copy(fetchedAt = nowMs) != w) store.save(w)
+            return store.withCustom(w)!!
+        }
         val list = EtlLogic.currentCourses(etl.getAll("/api/v1/courses?enrollment_state=active&include[]=term&include[]=syllabus_body&per_page=100"))
         val ids = list.map { it.optLong("id") }.sorted().joinToString(",")
         val cached = store.loadCatalog()

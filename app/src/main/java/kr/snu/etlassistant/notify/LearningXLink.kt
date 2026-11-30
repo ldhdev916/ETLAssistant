@@ -5,6 +5,12 @@ import java.net.URI
 /** LearningX Student 2.0이 받는 Canvas 딥링크. eTL 주소만 받고 쿼리·fragment를 보존한다. */
 internal object LearningXLink {
     const val PACKAGE = "com.instructure.candroid.xinics2.production"
+    /** 서울대 호스트(`snu.ac.kr`과 그 아래)인가. 가상 eTL에서 열지 않을 링크를 가린다. */
+    fun isSchoolHost(host: String?): Boolean {
+        val h = host?.lowercase()?.trimEnd('.') ?: return false
+        return h == "snu.ac.kr" || h.endsWith(".snu.ac.kr")
+    }
+
     private val BOARD_REDIRECT = Regex("^/learningx/redirect(/courses/[1-9][0-9]*/external_tools/[1-9][0-9]*)$")
 
     /** eTL 링크만 HTTPS 원문 주소로 정규화한다. 사용자 정보·별도 서버 포트는 허용하지 않는다. */

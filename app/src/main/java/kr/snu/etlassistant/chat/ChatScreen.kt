@@ -56,6 +56,8 @@ class ChatViewModel : ViewModel() {
     var scrollTick by mutableIntStateOf(0)
         private set
     var banner by mutableStateOf<BannerSpec?>(null)
+    /** 가상 eTL 사용 중인가(화면 위에 늘 표시한다). */
+    var demoMode by mutableStateOf(false)
     var activity by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
     var models by mutableStateOf<List<ModelInfo>>(emptyList())
@@ -236,6 +238,14 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions) {
                 com.wanted.android.wanted.design.actions.chip.WantedChip(text = "내 점수 확인할 성적 파일 ${vm.gradePending}개", onClick = a.onGradePending,
                     modifier = Modifier.semantics { contentDescription = "내 점수 확인할 성적 파일 ${vm.gradePending}개 보기" })
             }
+        }
+        if (vm.demoMode) {
+            // 가상 eTL 표시는 닫을 수 없고 늘 보인다. 누르면 설정(가상 eTL 끝내기)으로 간다.
+            StatusBanner(
+                BannerSpec(kr.snu.etlassistant.etl.DemoMode.CHAT_NOTE, BannerAction.SETTINGS),
+                onClick = { a.onBanner(BannerAction.SETTINGS) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
         }
         vm.banner?.let { spec ->
             StatusBanner(

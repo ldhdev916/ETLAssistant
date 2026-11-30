@@ -119,6 +119,12 @@ class CalendarExportActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 가상 eTL: 가상 일정이 실제 캘린더에 들어가지 않게 이 화면을 통째로 막는다.
+        if (kr.snu.etlassistant.etl.DemoMode.active) {
+            android.widget.Toast.makeText(this, kr.snu.etlassistant.etl.DemoMode.NO_CALENDAR, android.widget.Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         enableEdgeToEdge()
         setContent {
             CalendarLinkScreen(

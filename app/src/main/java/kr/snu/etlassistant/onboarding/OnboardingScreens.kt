@@ -375,6 +375,8 @@ private fun TokenStep(vm: OnboardingViewModel, a: OnboardingActions) {
         subtitle = "연결하면 앱이 eTL을 읽기 전용으로 조회해요. 제출이나 수정은 하지 않아요.",
         bottom = {
             when {
+                // 가상 eTL: 토큰을 바꾸거나 서울대 로그인으로 가는 길을 두지 않는다(끝내기는 설정에서).
+                saved && vm.demoMode -> PrimaryButton("다음") { vm.goNext() }
                 saved -> {
                     PrimaryButton("다음") { vm.goNext() }
                     WantedTextButton(text = "다른 토큰으로 바꾸기", modifier = Modifier.fillMaxWidth(), onClick = { vm.replaceToken() })
@@ -397,6 +399,10 @@ private fun TokenStep(vm: OnboardingViewModel, a: OnboardingActions) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     WantedTextButton(text = "직접 발급해서 붙여넣기", modifier = Modifier.fillMaxWidth(), onClick = { vm.showPaste = true })
+                    // 서울대 계정이 없는 사람(스토어 심사 등)용. 처음 쓰는 폰에서만 보인다.
+                    if (vm.canEnterDemo) {
+                        WantedTextButton(text = "가상 eTL로 테스트하기", modifier = Modifier.fillMaxWidth(), onClick = { vm.enterDemo() })
+                    }
                 }
             }
             if (!saved && vm.hasStoredToken) {
@@ -404,7 +410,17 @@ private fun TokenStep(vm: OnboardingViewModel, a: OnboardingActions) {
             }
         },
     ) {
-        if (saved) {
+        if (saved && vm.demoMode) {
+            StatusCard("가상 eTL로 연결됐어요")
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "서울대 계정 없이 가상 과목·과제·공지·성적·시간표로 앱을 써 볼 수 있어요. 실제 eTL에는 연결하지 않고, 실제 캘린더에도 넣지 않아요.\n\n" +
+                    "비서의 답변은 다음 단계에서 로그인하는 ChatGPT 계정으로 만들어요. 가상 자료를 조회한 내용도 질문과 함께 OpenAI로 전달돼요.\n\n" +
+                    "실제 eTL을 쓰려면 설정 → 가상 eTL 끝내기를 눌러 주세요. 가상으로 만든 대화와 일정은 그때 모두 지워요.",
+                style = t.body2Regular,
+                color = c.foregroundNeutralSecondary,
+            )
+        } else if (saved) {
             val name = (state as TokenState.Saved).name
             StatusCard(if (name != null) "${name}님으로 연결됐어요" else "이미 연결돼 있어요")
             Spacer(Modifier.height(12.dp))

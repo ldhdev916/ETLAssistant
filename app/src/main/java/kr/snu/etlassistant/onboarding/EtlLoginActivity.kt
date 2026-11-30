@@ -104,6 +104,13 @@ class EtlLoginActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 가상 eTL 사용 중에는 서울대 로그인 화면을 열지 않는다(화면의 버튼도 숨기지만 여기서도 막는다).
+        if (kr.snu.etlassistant.etl.DemoMode.active) {
+            android.widget.Toast.makeText(this, "가상 eTL을 끝낸 뒤에 서울대 로그인으로 연결할 수 있어요", android.widget.Toast.LENGTH_LONG).show()
+            setResult(RESULT_CANCELED)
+            finish()
+            return
+        }
         enableEdgeToEdge()
         val view = createWebView()
         webView = view
