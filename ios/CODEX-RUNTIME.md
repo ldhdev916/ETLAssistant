@@ -101,4 +101,12 @@ QuickJS 2026-06-04의 MIT 소스를 `javascript/vendor/quickjs`에 포함했다.
 
 `check-ios-private-apis.py`가 이전 JavaScriptCore SPI 두 개가 소스와 최종 실행 파일의 import에 남아 있지 않은지 검사한다. 이 검사는 알려진 두 함수의 재유입 검사이며 앱 전체의 App Review 적합성 인증은 아니다.
 
+### 생성 이미지 전달 (2026-11-30)
+
+`Tool result limit exceeded; request a smaller response`는 이미지 생성 후 반환된 Base64까지 일반 JSON의 2MiB 제한으로 검사해서 발생했다. 실행기는 인라인 이미지가 있는 결과·출력 항목에 최대 16MiB를 허용하고, 이미지 이외의 내용·도구 인자·store 값은 기존 2MiB 제한을 유지한다. 출력 버퍼는 여러 항목을 합해 24MiB로 제한한다. 가짜 도구로 9MiB 이미지의 반환→`generatedImage` 출력과 3MiB MCP 이미지, 텍스트·인자·store 제한을 검증한다(`javascript/src/tests.rs`, Actions → **iOS JavaScript Tool Probe**).
+
+Android(0.3.7, `codex/GeneratedImages.kt`)와 같이 `item/completed`의 `imageGeneration` 완료 항목을 그 대화의 이미지 첨부로 저장한다(`ChatKit/Codex/GeneratedImages.swift`, `CodexEngine`의 `.generatedImage` 이벤트, 같은 항목은 한 번만). 엔진의 `generated_images` 폴더(`AppPaths.root`·`codexHome` 아래) 안의 `savedPath`만 받고, 관리되는 첨부 폴더 `etl-files/generated_images`로 복사하므로 대화 삭제의 첨부 정리와 14일 작업 사본 정리가 함께 적용된다. 모델의 이미지 재출력이나 재생성 요청은 필요 없다. `savedPath`가 없는 구형 항목은 인라인 PNG·GIF를 같은 폴더에 저장한다. 실패·진행 중 항목, 허용 폴더 밖 경로·심볼릭 링크 탈출·12MB 초과는 첨부하지 않고 "이미지는 생성됐지만 채팅에 불러오지 못했어요"를 남긴다. 엔진 폴더의 원본도 14일 정리 대상이다. Android 0.3.8의 "이전 대화 본문 링크에서 생성 이미지 복원"은 iOS에 옮기지 않았다(이전 iOS 실행기에서는 이미지 결과가 위 제한으로 실패했다).
+
+Swift 로직(`GeneratedImagesTests`, `CodexEngineTests`)은 iOS CI에서 확인한다. 실제 기기의 생성→채팅 표시는 따로 확인해야 한다.
+
 가상 eTL 사용법과 TestFlight에 남은 준비는 [TESTFLIGHT.md](TESTFLIGHT.md)를 따른다.

@@ -48,6 +48,7 @@ public actor CodexEngine {
         var savedHistory = history
         var texts: [String: String] = [:]
         var textOrder: [String] = []
+        var generatedImages: Set<String> = []
         var finished = false
         func end(_ status: TurnStatus) {
             guard !finished else { return }; finished = true
@@ -117,6 +118,10 @@ public actor CodexEngine {
                     output.yield(.activity(nil)); output.yield(.textDelta(itemId: item, delta: delta))
                 case "item/completed":
                     let item = p["item"] ?? [:]
+                    if item["type"]?.string == "imageGeneration", item["status"]?.string == "completed",
+                       let itemID = item["id"]?.string, generatedImages.insert(itemID).inserted {
+                        output.yield(.generatedImage(item))
+                    }
                     if item["type"]?.string == "agentMessage", let itemID = item["id"]?.string, let text = item["text"]?.string {
                         if texts[itemID] == nil { textOrder.append(itemID) }
                         texts[itemID] = text

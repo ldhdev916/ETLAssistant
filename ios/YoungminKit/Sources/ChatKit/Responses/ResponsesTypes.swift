@@ -330,6 +330,8 @@ public enum ResponsesEvent: Sendable {
     case textDelta(itemId: String, delta: String)
     /// 답변 한 덩어리 확정. `ChatModel.finishAssistant(itemId, text)`.
     case textDone(itemId: String, text: String)
+    /// A completed native image-generation item (savedPath or inline result).
+    case generatedImage(ChatJSON)
     /// 추론 요약 조각(`reasoningSummary`를 켰을 때).
     case reasoningDelta(itemId: String, delta: String)
     /// 도구 실행 시작(`label`은 `ActivityTracker.forTool` 문구).

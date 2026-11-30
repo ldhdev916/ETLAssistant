@@ -13,7 +13,10 @@ enum FilesCleanupService {
     static func runIfDue() {
         DispatchQueue.global(qos: .utility).async {
             let removed = cleanup.runIfDue()
-            let work = WorkFiles.runIfDue()
+            let work = WorkFiles.runIfDue(additionalRoots: [
+                AppPaths.root.appendingPathComponent("generated_images"),
+                AppPaths.codexHome.appendingPathComponent("generated_images"),
+            ])
             if removed > 0 || work > 0 {
                 DiagLog.logger.notice("cleanup: downloads=\(removed) work=\(work)")
                 DispatchQueue.main.async { NotificationCenter.default.post(name: .filesCleanupChanged, object: nil) }

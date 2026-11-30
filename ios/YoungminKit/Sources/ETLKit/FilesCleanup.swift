@@ -230,11 +230,12 @@ public enum WorkFiles {
     /// 하루 한 번 작업 폴더(`etl-files`)를 정리한다(Kotlin `WorkFileCleanup` 주기 작업 대신 앱이 깨어날 때). 지운 개수.
     @discardableResult
     public static func runIfDue(root: URL = EtlDownloads.workspaceDirectory,
+                                additionalRoots: [URL] = [],
                                 prefs: KeyValueStore = UserDefaultsStore(namespace: DownloadCleanup.PREFS),
                                 now: Date = Date()) -> Int {
         let nowMs = now.epochMilli
         guard DownloadCleanupLogic.due(lastRunMs: prefs.int64(lastRunKey) ?? 0, nowMs: nowMs) else { return 0 }
         prefs.set(Int64(nowMs), for: lastRunKey)
-        return prune(root, nowMs: nowMs)
+        return ([root] + additionalRoots).reduce(0) { $0 + prune($1, nowMs: nowMs) }
     }
 }

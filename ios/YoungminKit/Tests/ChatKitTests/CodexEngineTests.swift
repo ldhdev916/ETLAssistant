@@ -3,7 +3,7 @@ import Testing
 @testable import ChatKit
 
 private actor TurnTransport: CodexTransport {
-    enum Scenario { case text, tool, waitForInterrupt, unsupported }
+    enum Scenario { case text, tool, waitForInterrupt, unsupported, generatedImage }
     nonisolated let messages: AsyncStream<ChatJSON>
     private let output: AsyncStream<ChatJSON>.Continuation
     private let scenario: Scenario
@@ -32,6 +32,16 @@ private actor TurnTransport: CodexTransport {
             case .unsupported:
                 output.yield(["id": 74, "method": "item/commandExecution/requestApproval", "params": ["threadId": "native-thread", "turnId": "turn-1"]])
             case .waitForInterrupt: break
+            case .generatedImage:
+                let image: ChatJSON = ["type": "imageGeneration", "id": "image-1", "status": "completed", "savedPath": "/generated_images/image.png", "result": ""]
+                // Ignore another conversation and a failed item; repeated delivery
+                // of the completed item must still produce only one attachment.
+                output.yield(["method": "item/completed", "params": ["threadId": "other-thread", "turnId": "turn-1", "item": image]])
+                output.yield(["method": "item/completed", "params": ["threadId": "native-thread", "turnId": "turn-1", "item": image.setting("status", "failed")]])
+                for _ in 0..<2 {
+                    output.yield(["method": "item/completed", "params": ["threadId": "native-thread", "turnId": "turn-1", "item": image]])
+                }
+                complete()
             }
         case "turn/interrupt": output.yield(["id": id, "result": [:]])
         default:
@@ -47,6 +57,17 @@ private actor TurnTransport: CodexTransport {
 
 @Suite("Embedded Codex turns", .timeLimit(.minutes(1)))
 struct CodexEngineTests {
+    @Test func completedImageIsDeliveredOnceToItsConversation() async throws {
+        let client = CodexClient(transport: TurnTransport(.generatedImage))
+        let engine = CodexEngine(client: client)
+        var images: [ChatJSON] = []
+        for await event in await engine.send(history: [], input: [ResponsesInput.userMessage("그려줘")], config: TurnConfig(model: "gpt-5.5"), tools: { _ in ToolOutput(text: "") }) {
+            if case .generatedImage(let item) = event { images.append(item) }
+        }
+        #expect(images.count == 1)
+        #expect(images.first?["savedPath"]?.string == "/generated_images/image.png")
+        await client.shutdown()
+    }
     @Test func apiKeyTurnsAreImportedWhenReturningToNativeChat() async throws {
         let transport = TurnTransport()
         let client = CodexClient(transport: transport)

@@ -349,6 +349,24 @@ final class ChatController {
             case .textDone(let itemId, let text):
                 m.finishAssistant(itemId, text)
                 sync(forChat)
+            case .generatedImage(let item):
+                guard !turn.deleted else { continue }
+                do {
+                    let roots = [AppPaths.root.appendingPathComponent("generated_images"),
+                                 AppPaths.codexHome.appendingPathComponent("generated_images")]
+                    // Copied into etl-files so chat deletion and the 14-day work-file cleanup cover it.
+                    let managed = EtlDownloads.workspaceDirectory.appendingPathComponent("generated_images", isDirectory: true)
+                    if let attachment = try GeneratedImages.attachment(item, roots: roots, destination: managed) {
+                        if !m.messages.contains(where: { $0.attachments.contains(where: { $0.path == attachment.path }) }) {
+                            m.addFiles([attachment])
+                        }
+                    } else {
+                        m.addNotice("이미지는 생성됐지만 채팅에 불러오지 못했어요.")
+                    }
+                } catch {
+                    m.addNotice("이미지는 생성됐지만 채팅에 저장하지 못했어요.")
+                }
+                sync(forChat)
             case .notice(let text):
                 m.addNotice(text)
                 sync(forChat)
