@@ -135,13 +135,26 @@ class ScoreStatsTest {
 
     @Test fun barPositions() {
         val b = ScoreStats.bar(st(min = 20.0, max = 100.0, mean = 60.0), 80.0, 100.0)!!
-        assertEquals(0.5f, b.mean!!, 1e-4f)
-        assertEquals(0.75f, b.my!!, 1e-4f)
+        assertEquals(0.6f, b.mean!!, 1e-4f)
+        assertEquals(0.8f, b.my!!, 1e-4f)
         assertTrue(b.hasMin && b.hasMax)
         // 최저·최고가 없으면 0~만점.
         val p = ScoreStats.bar(st(mean = 50.0), 25.0, 100.0)!!
         assertEquals(0.5f, p.mean!!, 1e-4f)
-        assertNull(ScoreStats.bar(st(min = 5.0, max = 5.0), null, null))
+        assertEquals(1f, ScoreStats.bar(st(min = 5.0, max = 5.0), null, null)!!.max!!, 0f)
+        assertNull(ScoreStats.bar(st(min = 0.0, max = 0.0), null, null))
+    }
+
+    @Test fun thirtyPointHomeworkUsesItsOwnScaleAndShowsObservedRange() {
+        val b = ScoreStats.bar(st(min = 24.0, max = 30.0, mean = 25.9), 25.0, 30.0)!!
+        assertEquals(0.0, b.low, 0.0)
+        assertEquals(30.0, b.high, 0.0)
+        assertEquals(25f / 30, b.my!!, 1e-5f)
+        assertEquals(25.9f / 30, b.mean!!, 1e-5f)
+        assertEquals(0.8f, b.min!!, 1e-5f)
+        assertEquals(1f, b.max!!, 1e-5f)
+        // 최고 득점과 배점은 다르다. 실제 최고가 낮아도 축은 배점까지.
+        assertEquals(0.9f, ScoreStats.bar(st(max = 27.0), 25.0, 30.0)!!.max!!, 1e-5f)
     }
 
     // ---- 검사 ----------------------------------------------------------------

@@ -121,10 +121,11 @@ class ScoreStatsTools(private val context: Context) {
         ScoreStats.validate(merged, my, points)?.let { throw EtlException(it) }
         val entry = ScoreStatEntry(
             id = existing?.id ?: "manual:${AssistantWriteIds.next()}",
-            source = if (ann != null) ScoreSource.ANNOUNCEMENT else ScoreSource.MANUAL,
+            source = if (ann != null || existing?.sourceBoardId != null) ScoreSource.ANNOUNCEMENT else ScoreSource.MANUAL,
             courseId = courseId ?: existing?.courseId, courseName = course,
             assignmentId = assignmentArg ?: existing?.assignmentId, title = title, stats = merged,
             myScore = my, pointsPossible = points, fetchedAt = System.currentTimeMillis(), sourceAnnouncementId = ann,
+            sourceBoardId = existing?.sourceBoardId, sourcePostId = existing?.sourcePostId,
         )
         val preview = preview(entry)
         if (existing == null) {

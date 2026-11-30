@@ -318,13 +318,15 @@ class BoardClient(private val etl: EtlClient, private val owner: String, private
         return BoardLogic.postsResult(c.id, boardId, p, api(c, "/courses/${c.id}/boards/$boardId/posts?$q"), c.url)
     }
 
-    fun post(courseId: Long, boardId: Long, postId: Long): JSONObject {
+    fun post(courseId: Long, boardId: Long, postId: Long, structuredText: Boolean = false): JSONObject {
         if (boardId <= 0) throw EtlException("board_id 가 필요합니다(양의 정수)")
         if (postId <= 0) throw EtlException("post_id 가 필요합니다(양의 정수)")
         val c = open(courseId)
         val p = api(c, "/courses/${c.id}/boards/$boardId/posts/$postId") as? JSONObject
             ?: throw EtlException("게시판 응답을 해석할 수 없습니다", "parse")
-        return BoardLogic.postResult(c.id, boardId, postId, p, c.url)
+        return BoardLogic.postResult(c.id, boardId, postId, p, c.url).apply {
+            if (structuredText) put("text", ScoreStatsParser.textFromHtml(p.optString("content")))
+        }
     }
 
     /** 파일 [fileId]가 그 글의 첨부인지 확인하고 글 제목을 돌려준다. 아니면 오류. */

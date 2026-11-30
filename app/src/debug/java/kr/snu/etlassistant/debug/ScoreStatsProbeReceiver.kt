@@ -4,12 +4,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import kr.snu.etlassistant.etl.BoardClient
+import kr.snu.etlassistant.etl.BoardSession
 import kr.snu.etlassistant.etl.CourseAssignments
 import kr.snu.etlassistant.etl.EtlClient
 import kr.snu.etlassistant.etl.EtlLogic
 import kr.snu.etlassistant.etl.Queries
+import kr.snu.etlassistant.etl.ScoreStats
 import kr.snu.etlassistant.etl.ScoreStatsParser
+import kr.snu.etlassistant.etl.ScoreStatsStore
 import kr.snu.etlassistant.etl.TokenStore
+import kr.snu.etlassistant.notify.BoardScoreStats
+import kr.snu.etlassistant.notify.CourseRef
+import kr.snu.etlassistant.notify.SnapshotCache
+import kr.snu.etlassistant.notify.SnapshotFetcher
 import java.time.Instant
 import java.time.ZonedDateTime
 
@@ -21,6 +29,7 @@ import java.time.ZonedDateTime
  * 읽은 칸 이름(min/mean…), eTL 과제와 맞는지·내 점수가 있는지 여부(값 없이)도 남긴다.
  *
  *   adb shell am broadcast -n kr.snu.etlassistant.phase0/kr.snu.etlassistant.debug.ScoreStatsProbeReceiver [--ez all_terms true]
+ *   adb shell am broadcast -n …/kr.snu.etlassistant.debug.ScoreStatsProbeReceiver --ez boards true [--es course 제어] [--ez all_terms true]
  *   adb logcat -s ScoreProbe
  */
 class ScoreStatsProbeReceiver : BroadcastReceiver() {
@@ -28,16 +37,57 @@ class ScoreStatsProbeReceiver : BroadcastReceiver() {
         val pending = goAsync()
         val allTerms = intent.getBooleanExtra("all_terms", false)
         val shape = intent.getBooleanExtra("shape", false)
+        val boards = intent.getBooleanExtra("boards", false)
+        val course = intent.getStringExtra("course")?.trim()?.takeIf { it.isNotEmpty() }
         val app = context.applicationContext
         Thread {
             try {
-                probe(app, allTerms, shape)
+                if (boards) probeBoards(app, allTerms, course) else probe(app, allTerms, shape)
             } catch (e: Throwable) {
                 Log.i(TAG, "error: ${e.javaClass.simpleName}")
             } finally {
                 pending.finish()
             }
         }.start()
+    }
+
+    /**
+     * 게시판 성적 공지 수집 검증(`--ez boards true`). 성적 통계 화면의 새로고침과 같은 경로로 수집·저장한다.
+     * 로그에는 게시판 이름·글 수·글 제목과 읽기 결과만 남기고, 집계 통계(최저·사분위·평균 등) 값은 `--es course <과목명 일부>`로
+     * 고른 과목만 남긴다. 토큰·개인별 점수·내 점수는 남기지 않는다. `all_terms`면 지난 학기 중 그 과목도 본다.
+     */
+    private fun probeBoards(context: Context, allTerms: Boolean, courseFilter: String?) {
+        val token = TokenStore(context).load()
+        if (token.isNullOrEmpty()) { Log.i(TAG, "토큰 없음"); return }
+        val client = EtlClient(token)
+        val snapshot = SnapshotFetcher.fetch(client, Instant.now(), announcementDays = 120)
+        SnapshotCache(context).save(snapshot)
+        fun picked(name: String) = courseFilter != null && name.contains(courseFilter, ignoreCase = true)
+        val courses = if (allTerms && courseFilter != null) client.getAll(CourseAssignments.COURSES_PATH)
+            .filter { !it.optBoolean("access_restricted_by_date") && picked(it.optString("name")) }
+            .map { CourseRef(it.optLong("id"), it.optString("name")) } else snapshot.courses
+        val names = courses.associate { it.id to it.name }
+        val boardClient = BoardClient(client, BoardSession.ownerOf(token))
+        val result = BoardScoreStats.fetch(courses, snapshot.assignments, snapshot.takenAt,
+            { cid -> boardClient.boards(cid).also { r ->
+                val list = r.optJSONArray("boards")
+                val titles = (0 until (list?.length() ?: 0)).mapNotNull { list?.optJSONObject(it) }
+                    .joinToString { "${it.optLong("board_id")}:${it.optString("title")}${if (it.optBoolean("anonymous")) "(익명)" else ""}" }
+                Log.i(TAG, "게시판 목록 · ${names[cid]} · $titles")
+            } },
+            { cid, bid, page -> boardClient.posts(cid, bid, page, "").also { r ->
+                Log.i(TAG, "게시글 목록 · course=$cid board=$bid page=$page count=${r.optJSONArray("posts")?.length()} last=${r.opt("last_page")}")
+            } },
+            { cid, bid, pid -> boardClient.post(cid, bid, pid, structuredText = true).also { p ->
+                val r = ScoreStatsParser.parse(p.optString("title"), p.optString("text"))
+                Log.i(TAG, "게시글 읽기 · ${p.optString("title")} · confident=${r.confident} reason=${r.reason}")
+            } })
+        ScoreStatsStore(context).addNew(result.entries)
+        Log.i(TAG, "게시판 통계=${result.entries.size} 오류=${result.errors.size}")
+        result.errors.forEach { Log.i(TAG, it) }
+        result.entries.filter { picked(it.courseName) }.forEach { e ->
+            Log.i(TAG, "게시판 집계 · ${e.courseName} · ${e.title} · ${ScoreStats.statsText(e.stats)}")
+        }
     }
 
     private fun probe(context: Context, allTerms: Boolean, shape: Boolean) {

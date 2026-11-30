@@ -52,6 +52,8 @@ import com.wanted.android.wanted.design.input.textinput.textfield.WantedTextFiel
 import com.wanted.android.wanted.design.loading.loading.WantedCircularProgressIndicator
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
 import kr.snu.etlassistant.etl.EtlAuthException
+import kr.snu.etlassistant.etl.BoardClient
+import kr.snu.etlassistant.etl.BoardSession
 import kr.snu.etlassistant.etl.EtlClient
 import kr.snu.etlassistant.etl.EtlException
 import kr.snu.etlassistant.etl.EtlService
@@ -61,6 +63,7 @@ import kr.snu.etlassistant.etl.ScoreSource
 import kr.snu.etlassistant.etl.ScoreStats
 import kr.snu.etlassistant.etl.ScoreStatsStore
 import kr.snu.etlassistant.notify.CourseFilterStore
+import kr.snu.etlassistant.notify.BoardScoreStats
 import kr.snu.etlassistant.notify.SnapshotCache
 import kr.snu.etlassistant.notify.SnapshotFetcher
 import java.time.Instant
@@ -93,9 +96,9 @@ class ScoreStatsActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         reload()
-        // 받아 둔 과제 목록이 없거나 3시간보다 오래됐으면 뒤에서 한 번 새로 받는다(내 일정 화면과 같은 기준).
+        // 과제 캐시가 새 것이어도 공지(120일)·게시판 성적 공지는 아직 읽지 않았을 수 있다. 게시판은 요청이 많아 6시간에 한 번만 자동으로.
         val cachedAt = runCatching { SnapshotCache(this).load()?.takenAt }.getOrNull()
-        if (!autoRefreshed && (cachedAt == null || System.currentTimeMillis() - cachedAt > 3 * 3600_000L)) {
+        if (!autoRefreshed && BoardScoreStats.shouldAutoRefresh(cachedAt, store.scannedAt(), System.currentTimeMillis())) {
             autoRefreshed = true
             refresh(quiet = true)
         }
@@ -115,8 +118,15 @@ class ScoreStatsActivity : AppCompatActivity() {
         loading = true
         Thread {
             val msg = try {
-                SnapshotCache(this).save(SnapshotFetcher.fetch(EtlClient(token), Instant.now(), announcementDays = 1))
-                null
+                val client = EtlClient(token)
+                val snapshot = SnapshotFetcher.fetch(client, Instant.now(), announcementDays = 120)
+                SnapshotCache(this).save(snapshot)
+                val boards = BoardScoreStats.fetch(BoardClient(client, BoardSession.ownerOf(token)),
+                    snapshot.courses, snapshot.assignments, snapshot.takenAt)
+                store.addNew(boards.entries)
+                store.markScanned(snapshot.takenAt.toEpochMilli())
+                val errors = snapshot.errors + boards.errors
+                if (errors.isEmpty()) null else "일부 통계를 받지 못했어요: ${errors.first()}"
             } catch (_: EtlAuthException) {
                 "eTL이 토큰을 거부했어요. 설정에서 다시 연결해 주세요"
             } catch (e: EtlException) {
@@ -127,7 +137,7 @@ class ScoreStatsActivity : AppCompatActivity() {
             runOnUiThread {
                 loading = false
                 reload()
-                if (msg != null && !quiet) toast(msg)
+                if (msg != null) toast(msg)
             }
         }.start()
     }
@@ -160,7 +170,7 @@ private fun ScoreStatsScreen(
                 Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text("아직 저장된 성적 통계가 없어요", style = t.body1Medium, color = c.foregroundNeutralSecondary)
                     Spacer(Modifier.height(8.dp))
-                    Text("교수가 eTL에서 점수 분포를 공개하면 자동으로 모여요. 공지에 올라온 분포는 비서에게 \"공지 보고 성적 통계 저장해줘\"라고 해 보세요.",
+                    Text("eTL 점수 분포와 이번 학기 공지·게시판의 성적 통계를 모아요. 그림으로 올라온 통계는 비서에게 \"공지 보고 성적 통계 저장해줘\"라고 해 보세요.",
                         style = t.body2Regular, color = c.foregroundNeutralTertiary)
                 }
             } else {
@@ -233,6 +243,10 @@ private fun ScoreCard(r: ScoreRow, onDelete: () -> Unit, onEdit: () -> Unit) {
                 ScoreBar(b, track = c.foregroundNeutralTertiary.copy(alpha = 0.35f), box = c.foregroundNeutralTertiary.copy(alpha = 0.6f),
                     mean = c.foregroundNeutralSecondary, mine = c.foregroundBrandPrimary,
                     description = listOfNotNull(pos?.label, e.myScore?.let { "내 점수 ${ScoreStats.num(it)}" }, ScoreStats.statsText(e.stats)).joinToString(", "))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${ScoreStats.num(b.low)}점", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+                    Text("${ScoreStats.num(b.high)}점", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(legend(b), style = t.caption1Regular, color = c.foregroundNeutralTertiary)
             }
@@ -244,7 +258,7 @@ private fun ScoreCard(r: ScoreRow, onDelete: () -> Unit, onEdit: () -> Unit) {
             when (pos?.kind) {
                 ScorePosition.Kind.QUARTILES -> Note("사분위 사이는 고르게 퍼졌다고 보고 어림했어요.")
                 ScorePosition.Kind.NORMAL -> Note("평균과 표준편차만 있어 정규분포로 가정해 어림했어요.")
-                ScorePosition.Kind.MEAN -> if (!e.stats.hasQuartiles && e.stats.stddev == null) Note("eTL은 최저·최고·평균만 알려 줘서 몇 % 인지는 어림하지 않아요.")
+                ScorePosition.Kind.MEAN -> if (!e.stats.hasQuartiles && e.stats.stddev == null) Note("현재 통계에 사분위·표준편차가 없어 몇 % 인지는 어림하지 않아요.")
                 null -> if (e.myScore == null) Note("내 점수가 없어 위치는 어림하지 않았어요.")
             }
         }
@@ -288,8 +302,8 @@ private fun MyScoreDialog(r: ScoreRow, onDismiss: () -> Unit, onSave: (Double?, 
 }
 
 private fun legend(b: ScoreStats.Bar): String = listOfNotNull(
-    "● 내 점수".takeIf { b.my != null }, "| 평균".takeIf { b.mean != null }, "▭ 하위~상위 25%".takeIf { b.q1 != null && b.q3 != null },
-    "양 끝 최저·최고".takeIf { b.hasMin && b.hasMax },
+    "● 내 점수".takeIf { b.my != null }, "| 평균".takeIf { b.mean != null }, "│ 중앙값".takeIf { b.median != null },
+    "▭ Q1~Q3".takeIf { b.q1 != null && b.q3 != null }, "짙은 선 최저~최고".takeIf { b.hasMin && b.hasMax },
 ).joinToString("  ")
 
 @Composable
@@ -298,7 +312,7 @@ private fun Note(text: String) {
     Text(text, style = DesignSystemTheme.typography.caption1Regular, color = DesignSystemTheme.colors.foregroundNeutralTertiary)
 }
 
-/** 최저~최고 막대 위에 사분위 상자, 평균 눈금, 내 점수 점. */
+/** 배점 기준 축 위에 실제 최저~최고 구간, 사분위 상자, 중앙값·평균 눈금, 내 점수 점. */
 @Composable
 private fun ScoreBar(b: ScoreStats.Bar, track: Color, box: Color, mean: Color, mine: Color, description: String) {
     Canvas(Modifier.fillMaxWidth().height(22.dp).clearAndSetSemantics { contentDescription = description }) {
@@ -307,10 +321,15 @@ private fun ScoreBar(b: ScoreStats.Bar, track: Color, box: Color, mean: Color, m
         val w = size.width - pad * 2
         fun x(f: Float) = pad + w * f
         drawLine(track, Offset(pad, y), Offset(pad + w, y), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+        if (b.min != null && b.max != null) {
+            drawLine(box, Offset(x(b.min), y), Offset(x(b.max), y), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+            for (f in listOf(b.min, b.max)) drawLine(box, Offset(x(f), y - 5.dp.toPx()), Offset(x(f), y + 5.dp.toPx()), strokeWidth = 1.dp.toPx())
+        }
         if (b.q1 != null && b.q3 != null) {
             val h = 12.dp.toPx()
             drawRoundRect(box, topLeft = Offset(x(b.q1), y - h / 2), size = Size((x(b.q3) - x(b.q1)).coerceAtLeast(2f), h), cornerRadius = CornerRadius(3.dp.toPx()))
         }
+        b.median?.let { drawLine(mean, Offset(x(it), y - 6.dp.toPx()), Offset(x(it), y + 6.dp.toPx()), strokeWidth = 1.dp.toPx()) }
         b.mean?.let { drawLine(mean, Offset(x(it), y - 9.dp.toPx()), Offset(x(it), y + 9.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round) }
         b.my?.let { drawCircle(mine, radius = 6.dp.toPx(), center = Offset(x(it), y)) }
     }

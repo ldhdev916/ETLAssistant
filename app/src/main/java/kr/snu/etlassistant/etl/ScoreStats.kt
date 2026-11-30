@@ -66,11 +66,15 @@ data class ScoreStatEntry(
     val pointsPossible: Double?,
     val fetchedAt: Long,
     val sourceAnnouncementId: Long? = null,
+    val sourceBoardId: Long? = null,
+    val sourcePostId: Long? = null,
 )
 
 /** 화면·도구에 보일 한 줄: eTL 통계와 같은 과제에 공지에서 읽은 값을 합친 결과. [ids]는 지울 때 함께 지우는 저장 항목. */
 data class ScoreRow(val entry: ScoreStatEntry, val ids: List<String>, val sources: List<ScoreSource>) {
-    val sourceLabel: String get() = sources.joinToString("+") { it.label }
+    val sourceLabel: String get() = sources.joinToString("+") {
+        if (it == ScoreSource.ANNOUNCEMENT && entry.sourceBoardId != null) "게시판 공지" else it.label
+    }
 }
 
 /**
@@ -201,17 +205,18 @@ object ScoreStats {
         ).joinToString(" · ")
     }
 
-    /** 막대 그림의 위치(0~1). 양 끝은 최저·최고(없으면 0·만점, 그것도 없으면 아는 값의 끝). 그릴 수 없으면 null. */
-    data class Bar(val q1: Float?, val median: Float?, val q3: Float?, val mean: Float?, val my: Float?, val hasMin: Boolean, val hasMax: Boolean)
+    /** 점수 축은 0~배점(배점이 없으면 알려진 최고 값). 최저·최고는 축 안에 따로 표시한다. */
+    data class Bar(val q1: Float?, val median: Float?, val q3: Float?, val mean: Float?, val my: Float?,
+        val hasMin: Boolean, val hasMax: Boolean, val low: Double, val high: Double, val min: Float?, val max: Float?)
 
     fun bar(s: ScoreStatistics, my: Double?, points: Double?): Bar? {
         val known = listOfNotNull(s.min, s.q1, s.median, s.q3, s.max, s.mean, my)
-        if (known.isEmpty()) return null
-        val lo = s.min ?: 0.0.takeIf { known.all { it >= 0 } } ?: known.min()
-        val hi = s.max ?: points?.takeIf { p -> known.all { it <= p } } ?: known.max()
+        if (known.isEmpty() || known.any { !it.isFinite() }) return null
+        val lo = minOf(0.0, known.min())
+        val hi = maxOf(points?.takeIf { it.isFinite() && it > 0 } ?: known.max(), known.max())
         if (hi - lo < EPS) return null
         fun f(x: Double?) = x?.let { ((it - lo) / (hi - lo)).coerceIn(0.0, 1.0).toFloat() }
-        return Bar(f(s.q1), f(s.median), f(s.q3), f(s.mean), f(my), s.min != null, s.max != null)
+        return Bar(f(s.q1), f(s.median), f(s.q3), f(s.mean), f(my), s.min != null, s.max != null, lo, hi, f(s.min), f(s.max))
     }
 
     /** 과제 목록에서 eTL 통계가 있는 과제만 저장 항목으로. */
@@ -254,6 +259,7 @@ object ScoreStats {
             .put("position", pos?.label ?: JSONObject.NULL)
             .put("saved", EtlLogic.fmtKst(java.time.Instant.ofEpochMilli(e.fetchedAt)))
             .apply { e.sourceAnnouncementId?.let { put("source_announcement_id", it) } }
+            .apply { e.sourceBoardId?.let { put("source_board_id", it) }; e.sourcePostId?.let { put("source_post_id", it) } }
     }
 
     fun statsJson(s: ScoreStatistics): JSONObject = JSONObject().also { o ->
@@ -307,6 +313,7 @@ object ScoreStats {
                 .put("aid", e.assignmentId ?: JSONObject.NULL).put("title", e.title).put("stats", statsJson(e.stats))
                 .put("my", e.myScore ?: JSONObject.NULL).put("pts", e.pointsPossible ?: JSONObject.NULL).put("at", e.fetchedAt)
                 .put("ann", e.sourceAnnouncementId ?: JSONObject.NULL)
+                .put("board", e.sourceBoardId ?: JSONObject.NULL).put("post", e.sourcePostId ?: JSONObject.NULL)
         })).toString()
 
     fun fromJson(raw: String?): State {
@@ -321,7 +328,7 @@ object ScoreStats {
                     st.dbl("stddev"), if (st.has("count")) st.optInt("count") else null)
                 val id = x.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 ScoreStatEntry(id, ScoreSource.parse(x.optString("src")), x.lng("cid"), x.optString("course"), x.lng("aid"), x.optString("title"),
-                    stats, x.dbl("my"), x.dbl("pts"), x.optLong("at"), x.lng("ann"))
+                    stats, x.dbl("my"), x.dbl("pts"), x.optLong("at"), x.lng("ann"), x.lng("board"), x.lng("post"))
             }
         }.orEmpty()
         val hidden = o.optJSONArray("hidden")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty()

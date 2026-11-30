@@ -136,13 +136,15 @@ class ScoreStatsTest {
 
     @Test fun barPositions() {
         val b = ScoreStats.bar(st(min = 20.0, max = 100.0, mean = 60.0), 80.0, 100.0)!!
-        assertEquals(0.5f, b.mean!!, 1e-4f)
-        assertEquals(0.75f, b.my!!, 1e-4f)
+        // 축은 0~배점이고 최저·최고는 축 안에 따로 표시한다.
+        assertEquals(0.6f, b.mean!!, 1e-4f)
+        assertEquals(0.8f, b.my!!, 1e-4f)
+        assertEquals(0.2f, b.min!!, 1e-4f)
         assertTrue(b.hasMin && b.hasMax)
-        // 최저·최고가 없으면 0~만점.
         val p = ScoreStats.bar(st(mean = 50.0), 25.0, 100.0)!!
         assertEquals(0.5f, p.mean!!, 1e-4f)
-        assertNull(ScoreStats.bar(st(min = 5.0, max = 5.0), null, null))
+        assertEquals(1f, ScoreStats.bar(st(min = 5.0, max = 5.0), null, null)!!.max!!, 0f)
+        assertNull(ScoreStats.bar(st(min = 0.0, max = 0.0), null, null))
     }
 
     // ---- 검사 ----------------------------------------------------------------

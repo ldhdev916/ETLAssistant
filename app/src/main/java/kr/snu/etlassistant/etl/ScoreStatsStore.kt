@@ -46,14 +46,19 @@ class ScoreStatsStore(context: Context) {
         val s = state()
         val gone = s.items.filter { it.id in ids }
         if (gone.isEmpty()) return gone
-        save(ScoreStats.State(s.items.filter { it.id !in ids }, s.hidden + gone.filter { it.source == ScoreSource.ETL || it.id.startsWith("ann:") }.map { it.id }))
+        save(ScoreStats.State(s.items.filter { it.id !in ids }, s.hidden + gone.filter { it.source == ScoreSource.ETL || it.id.startsWith("ann:") || it.id.startsWith("board:") }.map { it.id }))
         return gone
     }
+
+    /** 성적 통계 화면이 공지 120일분·게시판까지 마지막으로 훑은 시각(epoch ms). 화면을 열 때마다 게시판을 다시 훑지 않게 한다. */
+    fun scannedAt(): Long? = prefs.getLong(SCANNED_AT, 0L).takeIf { it > 0 }
+    fun markScanned(ms: Long) { prefs.edit().putLong(SCANNED_AT, ms).apply() }
 
     @Synchronized fun clear() { prefs.edit().clear().apply() }
 
     companion object {
         const val PREFS = "score_stats"
         private const val KEY = "state"
+        private const val SCANNED_AT = "scanned_at"
     }
 }
