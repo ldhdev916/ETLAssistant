@@ -256,6 +256,11 @@ OAuth·Google API·Play 서비스 없이 `CalendarContract`만 쓴다. 대상은
 성적 알림(`AssignmentWatch`, `changeAlerts`)은 분포가 있으면 펼친 본문에 한 줄, 점수 뒤에 분포가 처음 보이면 "성적 통계" 알림(기준선 `WatchState.statsInitialized`, `WatchRecord.statsSeen`). 서랍 → "성적 통계"(`chat/ScoreStatsActivity`: 과목별 카드, 막대 그림, 내 점수 넣기, 지우기, 숨긴 과목 제외). 도구: `etl_grades`에 `stats`·`position`, `score_stats`(읽기), `score_stats_save`·`score_stats_delete`(쓰기 권한 "성적 통계" `WriteScope.SCORES`, 확인 창, 채팅 한 줄). eTL 연결 해제가 지운다(개인정보처리방침 1.4). 디버그: `adb shell am broadcast -n kr.snu.etlassistant.phase0/kr.snu.etlassistant.debug.ScoreStatsProbeReceiver [--ez all_terms true] [--ez shape true]` → `logcat -s ScoreProbe`(집계·키 이름만, 점수 값 없음). 상세는 `docs/phase3-log.md` "성적 통계".
 **게시판 성적 공지(2026-11-30)**: 성적 통계 화면 새로고침은 공지 120일분과 LearningX 게시판의 성적 글도 기기 안 파서로 읽는다(`notify/BoardScoreStats`, 공지 게시판이나 공지로 표시된 글만, 비밀글·답글 제외, 과목당 본문 40개·게시판당 10쪽, 화면 자동 갱신은 6시간에 한 번 `ScoreStatsStore.scannedAt`). 키 `board:{과목}:{게시판}:{글}:{시험키}:{분반}`(Canvas 공지 ID와 섞지 않음, 지우면 다시 안 넣음), 출처 "게시판 공지". 막대는 0~배점 축(배점 없으면 아는 최고 값) 위에 실제 최저~최고·Q1~Q3·중앙값·평균·내 점수. 디버그 `ScoreStatsProbeReceiver --ez boards true [--es course 과목명]`(집계 값은 고른 과목만 로그). 실제 게시판 데이터로 기기 확인 전.
 
+**학식 메뉴 알림(2026-11-30, 사용자 요청)**: 서울대 생협 식단(`snuco.snu.ac.kr/foodmenu/?date=`, 아래 외부 예외 셋)을 기기 안에서 읽어(`meal/MealParser`, 13곳, 안정 ID `MealRestaurants`, 목록 밖 새 식당 `n:{이름}`) 고른 식당의 그 끼니 메뉴를 끼니 시각에 알린다(채널 `meal` DEFAULT, 키 `meal:{날짜}:{끼니}`, 메뉴 없는 끼니·날은 안 보냄, 기본 아침 끔 07:30·점심 11:30·저녁 17:30·주말 끔, 방해 금지 미적용 = 직접 정한 시각).
+알림 시각에는 받지 않는다: 6시간 주기 `MealRefreshWorker`(제약 없음)·채팅 열 때·알림 직후 오늘·내일을 캐시(prefs `meal_cache`)하고, `MealAlarm`(다음 끼니 하나, `DeadlineAlarm` 규칙) 수신기는 캐시만으로 `NoticeDelivery`에 게시(캐시 없으면 건너뜀, 90분 넘게 늦으면 건너뜀). 앱 시작·`SystemEventReceiver`에서 `MealScheduler.apply`.
+위치 권한 없이 구역별 식당 칩으로 고른다. 새 설치는 첫 실행 안내 `Step.MEAL`(건너뛰기 = `DECLINED`), 기존 사용자는 채팅을 열 때 `MealPrompt`(고르기/나중에 3일/안 받을래요; 순서: 업데이트 > 파일 정리 > 학식 > 공지 시트). 설정 → 학식(`MealSettingsActivity`), 서랍 → 학식(`MealActivity`), 비서 `snu_menu`(읽기 전용).
+파서·모델·계획·클라이언트·도구 결과(`MealMenu/MealParser/MealPlan/MealClient/MealToolLogic.kt`)는 `android.*` 없이 Windows 백엔드도 컴파일한다. 상세·기기 확인 항목은 `docs/phase3-log.md` "학식 메뉴 알림".
+
 **받은 파일 자동 정리(2026-11-24, 사용자 결정)**: 앱이 MediaStore로 폰 `Download/etl/`에 저장한 파일 중 저장(DATE_ADDED) 뒤 N일(2·7·30, "정리 안 함") 지난 것을 지운다(`files/DownloadCleanup`).
 AI가 만든 파일(`영민이가 만든 파일/`, `GeneratedFiles.isGenerated`)과 앱 소유가 아닌 항목은 건너뛴다(권한 요청 없음, 보안 예외는 조용히 무시). 앱 안 작업 폴더 14일 정리는 따로 그대로.
 **고르기 전에는 지우지 않는다.** 고르는 곳: 첫 실행 안내 알림 단계(기본 표시 2일, "다음"을 눌러야 저장), 기존 사용자는 채팅 화면을 열 때 대화상자(`CleanupPrompt`, "나중에" 없음,
@@ -428,6 +433,8 @@ Codex 실행·추가 서버·알림 발송은 없다. 단위 테스트와 debug 
   `api.learn.mit.edu`(MIT Learn 검색 API, JSON)와 `ocw.mit.edu`(과목·자료 페이지, PDF). HTTPS만, 리다이렉트도 매번 허용 목록 검사(최대 3번), 사설망 주소로 풀리면 거부(프록시와 같은 규칙),
   쿠키·토큰 없음, 개인 정보 없는 일반 User-Agent, JSON·HTML 2MB·PDF 30MB, 연결 8초·읽기 15초(PDF 30초), 앱 전체 동시 2개. 보내는 것은 비서가 정한 검색어(과목 주제)와 공개 자료 주소뿐이고
   eTL 토큰·eTL 정보·파일·개인 정보는 보내지 않는다. 사용자가 시험 자료를 요청했을 때만 쓰고(AGENTS.md), 결과는 신뢰하지 않는 데이터다. 설정에서 끌 수 있다. 사이트를 늘릴 때는 `StudySites.ALL`에 한 줄과 응답 해석을 더한다.
+  **예외 셋(2026-11-30, 사용자 결정)**: 학식 메뉴(`meal/MealClient`). `GET https://snuco.snu.ac.kr/foodmenu/?date=YYYY-MM-DD` 하나만(호스트·경로 고정, 보내는 것은 날짜뿐). HTTPS, 리다이렉트 안 따라감, 사설망 주소로 풀리면 거부, 쿠키·토큰 없음,
+  개인 정보 없는 일반 User-Agent, 1MB, 연결 8초·읽기 15초, 앱 전체 동시 1개. 학식 알림이 켜져 있을 때의 미리 받기, 사용자가 학식 화면을 열 때, 비서가 `snu_menu`를 부를 때만. 결과는 신뢰하지 않는 데이터다. 알림을 끄면 미리 받기를 멈춘다.
 - 캘린더 연동의 자동으로 넣기(사용자가 켰을 때만): 과목명·과제명·마감 시각·eTL 과제 링크(쿼리 없는 eTL 주소만)·내 마감 메모·시험 장소·준비물을 사용자가 고른 캘린더에 쓴다.
   앱이 직접 보내지는 않지만, 고른 캘린더 계정(구글 등)이 동기화하면 그 내용이 구글·삼성 서버로 간다. 토큰·서명 링크는 넣지 않는다. 기본 대상인 앱 로컬 캘린더는 폰 밖으로 나가지 않는다.
 
