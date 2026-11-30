@@ -180,6 +180,8 @@ public struct MealDay: Hashable, Sendable {
 /// 생협 식단 페이지(정적 HTML) 해석. `table.menu-table`의 `tbody` 행마다 `td.title`(식당) + `td.breakfast|lunch|dinner`.
 /// 칸 안은 `<br />`로 나뉜 줄이다. `※ 운영시간`·`※ 혼잡시간` 줄을 따로 읽고, 나머지 `※` 줄은 안내로 둔다.
 /// 주말처럼 메뉴가 없는 식당은 행 자체가 없다. 표를 못 찾으면 nil(페이지 모양이 바뀐 것: 메뉴 없음과 구분한다).
+/// 실제 페이지의 흔들림(2026-12-01): 따옴표가 PHP식으로 이스케이프돼 오고(`버거운\'s`), 줄바꿈이 빠져 다음 머리글이 시간 줄 끝에 붙고
+/// (`…40분<버거운's 실속세트 메뉴>`), 한 칸에 같은 메뉴판이 두 번 붙어 오기도 한다. 안드로이드 `MealParser`와 같은 규칙.
 public enum MealParser {
     public static func parse(_ html: String) -> [MealRow]? {
         guard let table = firstMatch(#"<table[^>]*class="[^"]*menu-table[^"]*"[^>]*>(.*?)</table>"#, html) else { return nil }
@@ -209,7 +211,7 @@ public enum MealParser {
     static func cell(_ lines: [String]) -> MealCell {
         var c = MealCell()
         var bracket: [String]? = nil
-        for line in lines {
+        for line in lines.flatMap(splitGlued) {
             // 여러 줄에 걸친 꺾쇠 안내("<뷔페 특성상 … 양해 부탁드립니다>")는 안내로 모은다.
             if var open = bracket {
                 open.append(line)
@@ -243,14 +245,29 @@ public enum MealParser {
             if let item = item(line) { c.items.append(item) }
         }
         if let open = bracket { c.notes.append(open.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: "<> "))) }
+        // 같은 메뉴판이 한 칸에 두 번 붙어 온 경우(버거운버거 점심, 2026-12-01) 한 번만 둔다.
+        let half = c.items.count / 2
+        if half > 0, c.items.count % 2 == 0, Array(c.items[..<half]) == Array(c.items[half...]) {
+            c.items = Array(c.items[..<half])
+        }
+        var seen = Set<String>()
+        c.notes = c.notes.filter { seen.insert($0).inserted }
         return c
     }
 
-    /// " : 11 : 00 ~ 18 : 30" → "11:00~18:30".
+    /// "※ 운영시간 : …40분<버거운's 실속세트 메뉴>"처럼 시간 줄 끝에 줄바꿈 없이 붙은 다음 머리글을 떼어 두 줄로.
+    static func splitGlued(_ line: String) -> [String] {
+        guard line.hasPrefix("※"), let m = groups(#"^(※\s*(?:운영|혼잡)\s*시간.*?\S)\s*(<[^<>]+>)$"#, line), m.count == 2 else { return [line] }
+        return m
+    }
+
+    /// " : 11 : 00 ~ 18 : 30" → "11:00~18:30". 글로 된 값은 띄어쓰기를 살린다("학기중 평일, 주말 09~20시 / 라스트오더 19시:40분").
     static func timeSpan(_ raw: String) -> String? {
         var s = raw.trimmingCharacters(in: .whitespaces)
         while s.hasPrefix(":") { s = String(s.dropFirst()).trimmingCharacters(in: .whitespaces) }
-        s = s.filter { !$0.isWhitespace }
+        s = s.replacingOccurrences(of: #"\s*~\s*"#, with: "~", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"(?<=\d)\s*:\s*(?=\d)"#, with: ":", options: .regularExpression)
+        s = MealRestaurants.collapse(s)
         return s.isEmpty ? nil : s
     }
 
@@ -279,11 +296,13 @@ public enum MealParser {
 
     // MARK: 글 조각
 
-    /// 칸 HTML → 줄(태그 제거, 엔티티 풀기, 빈 줄 제거).
+    /// 칸 HTML → 줄(태그 제거, 엔티티 풀기, 빈 줄 제거). 생협 페이지는 따옴표·역슬래시를 PHP `addslashes`처럼
+    /// 이스케이프해 보낸다(`버거운\'s`) → 역슬래시를 뗀다.
     static func text(_ html: String) -> [String] {
         var s = html.replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
         s = s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
         s = decodeEntities(s)
+        s = s.replacingOccurrences(of: #"\\(['"\\])"#, with: "$1", options: .regularExpression)
         return s.components(separatedBy: "\n")
             .map { $0.replacingOccurrences(of: "\u{00A0}", with: " ").trimmingCharacters(in: .whitespacesAndNewlines) }
             .map(MealRestaurants.collapse)

@@ -178,7 +178,79 @@ private func mealDay(_ date: String = "2026-11-30", fetchedAt: Int64 = 0) -> Mea
         let day = mealDay(fetchedAt: 123)
         #expect(MealCodec.fromObject(MealCodec.toObject(day)) == day)
     }
+
+    @Test func stripsPhpSlashes() {
+        // 생협 페이지는 따옴표·역슬래시를 addslashes처럼 이스케이프해 보낸다.
+        #expect(MealParser.text(#"&lt;버거운\'s 실속세트 메뉴&gt;<br />A\"B\\C"#) == [#"<버거운's 실속세트 메뉴>"#, #"A"B\C"#])
+    }
+
+    @Test func realPageQuirksOf20261201() throws {
+        let rows = try #require(MealParser.parse(mealFixtureDec1))
+        // 콜론 없는 "※ 운영시간 11:30~13:30", 이용시간 안내는 안내로.
+        let b301 = try #require(rows.first { $0.id == "301동식당" }?.cell(.lunch))
+        #expect(b301.hours == "11:30~13:30")
+        #expect(b301.notes == ["교직원이용시간 : 11:30~12:15", "학생 및 대학원생 이용시간 12:15~13:30"])
+        // 시간 줄 끝에 붙은 다음 머리글을 떼고(역슬래시도 남지 않음), 두 번 붙어 온 메뉴판은 한 번만.
+        let burger = try #require(rows.first { $0.id == "버거운버거" }?.cell(.lunch))
+        #expect(burger.hours == "학기중 평일, 주말 09~20시 / 라스트오더 19시:40분")
+        #expect(burger.items.count == 2)
+        #expect(!burger.items.contains { $0.name.contains("\\") || $0.name.contains("버거운") })
+        // "운영 시간 9 : 30 ~ 19 : 00"
+        let b220 = try #require(rows.first { $0.id == "220동식당" }?.cell(.lunch))
+        #expect(b220.hours == "9:30~19:00")
+        #expect(b220.notes == ["라스트 오더 18 : 45"])
+    }
 }
+
+/// 2026-12-01 https://snuco.snu.ac.kr/foodmenu/?date=2026-12-01 에서 문제가 된 칸만 줄인 것.
+let mealFixtureDec1 = #"""
+<table class="menu-table"><tbody>
+<tr>
+  <td class="title">
+  301동식당 (889-8955)  </td>
+  <td class="breakfast"></td>
+  <td class="lunch">&lt;식사&gt;<br />
+중국식볶음밥&amp;자장소스 : 6,500원<br />
+※ 운영시간 11:30~13:30<br />
+<br />
+&lt;301동1층 교직원전용식당&gt;<br />
+뚝배기김치우동&amp;유부초밥&amp;돈가스: 9,000원<br />
+※ 교직원이용시간 : 11:30~12:15<br />
+※ 학생 및 대학원생 이용시간 12:15~13:30</td>
+  <td class="dinner"></td>
+</tr>
+<tr>
+  <td class="title">
+  * 버거운버거 (878-9288)  </td>
+  <td class="breakfast"></td>
+  <td class="lunch">&lt;버거운\'s 실속세트 메뉴&gt;<br />
+<br />
+한입떡말이 세트 - 눈꽃치즈떡볶이 + 김말이 10조각 = 6,900원<br />
+<br />
+매콤김소떡 : 4,600원<br />
+&lt; 위 메뉴외에도 다양한 메뉴가 준비되어 있습니다&gt;<br />
+<br />
+※ 운영시간 : 학기중 평일, 주말 09 ~ 20시 / 라스트오더 19시:40분&lt;버거운\'s 실속세트 메뉴&gt;<br />
+<br />
+한입떡말이 세트 - 눈꽃치즈떡볶이 + 김말이 10조각 = 6,900원<br />
+<br />
+매콤김소떡 : 4,600원<br />
+&lt; 위 메뉴외에도 다양한 메뉴가 준비되어 있습니다&gt;<br />
+<br />
+※ 운영시간 : 학기중 평일, 주말 09 ~ 20시 / 라스트오더 19시:40분</td>
+  <td class="dinner"></td>
+</tr>
+<tr>
+  <td class="title">
+  * 220동식당 (887-1123)  </td>
+  <td class="breakfast"></td>
+  <td class="lunch">유부우동 : 5,500원<br />
+※ 운영 시간 9 : 30 ~ 19 : 00<br />
+※ 라스트 오더 18 : 45</td>
+  <td class="dinner"></td>
+</tr>
+</tbody></table>
+"""#
 
 @Suite struct MealStoreTests {
     let now = kst("2026-11-30 09:00")
