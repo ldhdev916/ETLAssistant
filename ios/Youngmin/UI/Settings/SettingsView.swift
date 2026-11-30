@@ -76,6 +76,7 @@ private struct SettingsContent: View {
                 }
                 SettingsSection(title: "받은 파일") { YMCard { CleanupSettingsContent() } } // 받은 파일 자동 정리(Kotlin `DownloadCleanupSettingsContent`)
                 toneSection
+                SettingsSection(title: "앱 꾸미기") { YMCard { AppLookSettingsContent() } } // Kotlin `AppLookSettingsContent`
                 modelSection
                 apiKeySection
                 miscSection

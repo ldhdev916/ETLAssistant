@@ -2,7 +2,7 @@ import ChatKit
 import GameController
 import SwiftUI
 
-/// 상단바(Kotlin `ChatTopBar`): 높이 56, 시작 4 / 끝 8. [메뉴] 영민이 ……… [새 대화] [테마] [설정].
+/// 상단바(Kotlin `ChatTopBar`): 높이 56, 시작 4 / 끝 8. [메뉴] 제목(기본 영민이) ……… [새 대화] [테마] [설정].
 struct ChatTopBar: View {
     let onMenu: () -> Void
     let onNewChat: () -> Void
@@ -16,9 +16,12 @@ struct ChatTopBar: View {
         HStack(spacing: 0) {
             iconButton(menuSymbol, menuLabel, action: onMenu)
                 .accessibilityIdentifier("chat-menu")
-            Text("영민이")
+            // 제목은 설정 → 앱 꾸미기에서 바꿀 수 있다(AppLookStore, 비면 "영민이"). VoiceOver도 이 글을 읽는다.
+            Text(AppLookStore.shared.chatTitle)
                 .font(YMFont.title2Bold)
                 .foregroundStyle(YMColor.label)
+                .lineLimit(1)
+                .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
             iconButton("square.and.pencil", "새 대화", action: onNewChat)
