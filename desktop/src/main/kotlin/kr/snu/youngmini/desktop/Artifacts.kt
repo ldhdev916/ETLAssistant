@@ -17,7 +17,8 @@ data class Artifact(val id:String=UUID.randomUUID().toString(),val name:String,v
 
 /** Each thread receives its own unguessable capability. It is never part of eTL data or UI state. */
 class ToolContexts {
-    data class Context(val key:String,val chatId:String,val project:Project,@Volatile var active:Boolean=true)
+    /** 턴마다 새로 만든다([register]). [autoAdds]: 이 턴에 확인 없이 처리한 추가 수(Android WriteTurnBudget처럼 범위 공유, 최대 5). */
+    data class Context(val key:String,val chatId:String,val project:Project,@Volatile var active:Boolean=true,val autoAdds:java.util.concurrent.atomic.AtomicInteger=java.util.concurrent.atomic.AtomicInteger())
     private val contexts=ConcurrentHashMap<String,Context>()
     private val byChat=ConcurrentHashMap<String,String>()
     var onArtifact:(String,Artifact)->Unit={_,_->}

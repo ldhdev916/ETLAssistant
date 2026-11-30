@@ -140,7 +140,7 @@ class WritePolicyTest {
     @Test fun scheduleWritesStillNeedTheForegroundConfirmation() {
         val gate = WriteApprovalGate(timeoutMillis = 50)
         val runner = WriteRunner(gate, WriteTurnBudget())
-        for (scope in listOf(WriteScope.DEADLINES, WriteScope.TIMETABLE, WriteScope.CALENDAR, WriteScope.SCORES)) {
+        for (scope in listOf(WriteScope.DEADLINES, WriteScope.TIMETABLE, WriteScope.CALENDAR)) {
             for (mode in listOf(WriteMode.ASK, WriteMode.AUTO_ADD)) {
                 var ran = false
                 // 채팅 화면이 없으면 확인할 수 없으므로 거절(턴을 모르면 자동 추가도 없음).
@@ -161,7 +161,7 @@ class WritePolicyTest {
         assertFalse(WritePolicy.direct(WriteScope.FILES, WriteKind.ADD, WriteMode.OFF))
         assertFalse(WritePolicy.direct(WriteScope.FILES, WriteKind.UPDATE, WriteMode.ASK))
         assertFalse(WritePolicy.direct(WriteScope.FILES, WriteKind.DELETE, WriteMode.AUTO_ADD))
-        for (scope in listOf(WriteScope.DEADLINES, WriteScope.TIMETABLE, WriteScope.CALENDAR, WriteScope.SCORES)) {
+        for (scope in listOf(WriteScope.DEADLINES, WriteScope.TIMETABLE, WriteScope.CALENDAR)) {
             assertTrue(scope.reviewed)
             for (kind in WriteKind.entries) for (mode in WriteMode.entries) assertFalse(WritePolicy.direct(scope, kind, mode))
         }
@@ -177,5 +177,50 @@ class WritePolicyTest {
         assertEquals(WriteMode.entries, WritePolicy.choices(WriteScope.CALENDAR))
         assertEquals(WriteMode.AUTO_ADD, WritePolicy.shown(WriteScope.DEADLINES, WriteMode.AUTO_ADD))
         assertEquals(WriteMode.ASK.label, WritePolicy.label(WriteScope.TIMETABLE, WriteMode.ASK))
+    }
+
+    // 2026-11-30 사용자 결정: 성적 통계 저장·고치기·지우기는 확인 창 없이 바로(폰 안 참고 데이터, 채팅 기록은 남김).
+    @Test fun scoreStatsWritesRunDirectlyForEveryKindUnlessOff() {
+        assertFalse(WriteScope.SCORES.reviewed)
+        for (kind in WriteKind.entries) {
+            for (mode in listOf(WriteMode.ASK, WriteMode.AUTO_ADD)) assertTrue(WritePolicy.direct(WriteScope.SCORES, kind, mode))
+            assertFalse(WritePolicy.direct(WriteScope.SCORES, kind, WriteMode.OFF))
+        }
+        val gate = WriteApprovalGate(timeoutMillis = 50)
+        val budget = WriteTurnBudget()
+        val runner = WriteRunner(gate, budget)
+        budget.beginTurn("thread-a")
+        for (kind in WriteKind.entries) {
+            // 채팅 화면이 없어도, 턴을 몰라도, 여러 번이어도 확인 요청 없이 바로.
+            repeat(7) { assertEquals(kind, runner.run(WriteScope.SCORES, kind, { WriteMode.ASK }, null, "성적 통계", "") { kind }) }
+            assertEquals(kind, runner.run(WriteScope.SCORES, kind, { WriteMode.AUTO_ADD }, "thread-a", "성적 통계", "") { kind })
+        }
+        assertTrue(gate.pending().isEmpty())
+        // 다른 범위의 자동 추가 한도는 그대로.
+        repeat(5) { assertEquals(WritePolicy.Decision.AUTO, budget.claim(WriteMode.AUTO_ADD, WriteKind.ADD, "thread-a").decision) }
+        var ran = false
+        val off = try { runner.run(WriteScope.SCORES, WriteKind.DELETE, { WriteMode.OFF }, null, "성적 통계 삭제", "") { ran = true }; null } catch (e: EtlException) { e.message }
+        assertEquals("설정에서 비서의 성적 통계 변경이 꺼져 있어요", off)
+        assertFalse(ran)
+        assertEquals(listOf(WriteMode.OFF, WriteMode.ASK), WritePolicy.choices(WriteScope.SCORES))
+        assertEquals("켬(바로 저장)", WritePolicy.label(WriteScope.SCORES, WriteMode.ASK))
+        assertEquals(WriteMode.ASK, WritePolicy.shown(WriteScope.SCORES, WriteMode.AUTO_ADD))
+    }
+
+    @Test fun scheduleAdditionsDefaultToAutomaticButSavedChoicesWin() {
+        assertEquals(WriteMode.AUTO_ADD, WritePolicy.stored(WriteScope.DEADLINES, null))
+        assertEquals(WriteMode.AUTO_ADD, WritePolicy.stored(WriteScope.TIMETABLE, null))
+        assertEquals(WriteMode.ASK, WritePolicy.stored(WriteScope.CALENDAR, null))
+        assertEquals(WriteMode.ASK, WritePolicy.stored(WriteScope.FILES, null))
+        assertEquals(WriteMode.ASK, WritePolicy.stored(WriteScope.SCORES, null))
+        // 직접 고른 값은 그대로, 알 수 없는 값은 매번 확인.
+        assertEquals(WriteMode.ASK, WritePolicy.stored(WriteScope.DEADLINES, "ASK"))
+        assertEquals(WriteMode.OFF, WritePolicy.stored(WriteScope.TIMETABLE, "OFF"))
+        assertEquals(WriteMode.ASK, WritePolicy.stored(WriteScope.DEADLINES, "weird"))
+        // 기본 자동이어도 수정·삭제는 확인이고 추가는 한 턴 5개까지.
+        val mode = WritePolicy.stored(WriteScope.DEADLINES, null)
+        assertEquals(WritePolicy.Decision.ASK, WritePolicy.decide(mode, WriteKind.UPDATE, 0))
+        assertEquals(WritePolicy.Decision.ASK, WritePolicy.decide(mode, WriteKind.DELETE, 0))
+        assertEquals(WritePolicy.Decision.ASK, WritePolicy.decide(mode, WriteKind.ADD, 5))
     }
 }

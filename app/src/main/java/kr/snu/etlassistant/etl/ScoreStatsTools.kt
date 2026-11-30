@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /**
  * 성적 통계 도구(2026-11-28): `score_stats`(읽기, 폰 안만), `score_stats_save`·`score_stats_delete`(폰 안 쓰기).
- * eTL에는 아무것도 보내지 않는다. 쓰기는 비서 쓰기 권한(성적 통계)과 확인 창([AiWriteApproval])을 거치고 채팅에 한 줄을 남긴다.
+ * eTL에는 아무것도 보내지 않는다. 쓰기는 비서 쓰기 권한(성적 통계, 끔/켬)을 [AiWriteApproval]에서 확인하고 확인 창 없이 바로 실행하며(2026-11-30) 채팅에 한 줄을 남긴다.
  */
 class ScoreStatsTools(private val context: Context) {
 

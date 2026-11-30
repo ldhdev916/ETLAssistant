@@ -247,13 +247,13 @@ OAuth·Google API·Play 서비스 없이 `CalendarContract`만 쓴다. 대상은
 창의 "✨ 비서가 공지 읽고 채우기"는 창을 닫고 채팅 입력창에 요청("… (공지 ID N)")을 채운다(보내지 않음, 공지 내용은 이때만 비서로). 비서는 `source_announcement_id`를 남긴다.
 같은 공지로 넣은 것은 `MyDeadline.sourceAnnouncementId`·`TimetableLogic.Change.sourceAnnouncementId`로 "등록됨/반영됨". 동영상 강의는 "[동영상] 과목 제목"(시청 기한), 공지에 대면 수업 없음 단서와 그날이 확실하면
 "그날 대면 수업은 휴강으로 표시" 체크(같은 저장에서 시간표 휴강). 과제 공지는 "eTL 과제로 안 올라온 마감이면 등록해 두세요" 안내, 성적·채점·해설·정답 공지는 제외.
-알림 기록 행에도 같은 버튼. 채팅을 열 때 등록 안 한 공지(14일, 무시·등록됨·숨긴/알림 끈 과목 제외, `PendingNoticeStore` 50개)를 하단 시트로: 새 공지가 있을 때만 자동, 업데이트 팝업이 뜨는 실행은 미룸,
-"나중에"는 새 공지까지 다시 안 뜸, 채팅 상단 칩 "등록할 공지 N개". 설정 "앱을 열 때 등록할 공지 보여 주기"(`pendingSheet`, 기본 켬). 기기 미확인.
+알림 기록 행에도 같은 버튼. 등록 안 한 공지(14일, 무시·등록됨·숨긴/알림 끈 과목 제외, `PendingNoticeStore` 50개)는 채팅 상단 칩 "등록할 공지 N개"로만 보이고 누르면 하단 시트가 열린다.
+**2026-11-30 사용자 결정으로 시트를 자동으로 띄우지 않는다**(설정 `pendingSheet`와 "본 공지" 기록은 없앴다, iOS도 같음, Windows에는 시트가 없음). 기기 미확인.
 
 **성적 통계(2026-11-28, 사용자 요청 "시험 통계 분석")**: 시험·과제 점수 분포를 과목별로 폰에 저장하고 내 점수 위치를 **범위로만** 어림한다(`etl/ScoreStats.kt`: `ScoreStatistics`, `etl/ScoreStatsStore.kt`: prefs `score_stats`, 키 `etl:{과목}:{과제}`·`ann:{공지}:{시험키}:{분반}`·`manual:{n}`).
 출처 셋: (1) eTL 과제 목록 `include[]=score_statistics`(`CourseAssignments.assignmentsPath`에 붙여 요청 수 그대로). **S22 실측: 서울대 eTL은 min/max/mean만**(사분위 키 없음), 채점된 과제 대부분에 온다. `SnapshotCache.save`가 저장(모든 새 조회 경로). (2) 성적 공지: `ScoreStatsParser`(기기 안, AI 없음)가 평균·표준편차·Q0~Q4·사분위·최고/최저·만점(/N, "N점 만점", out of)·인원, 표(HTML " | " 칸, 마크다운, 항목/시험 두 방향), "Min/Q1/Q2/Q3/Max: a / b / c / d / e" 묶음, 여러 시험·분반을 읽고 **애매하면 저장 안 함**(`confident`). 깔끔하면 확인 작업이 저장(`notify/ScoreStatsAuto`, 지운 항목은 다시 안 넣음)하고 같은 과목 eTL 과제와 시험 이름 키(`examKey`: mid/final/quizN/examN/hwN, `I2EP_Exam_1`=exam1)가 하나만 맞고 배점이 같으면 내 점수를 붙인다. 분반별이면 과목명 "(00N)"의 내 분반만. 공지 알림에 "통계 저장됨 · 평균 62.4 · 내 점수 71 · 상위 약 30~40%"(점수 없으면 "내 점수를 넣으면 위치를 알려 드려요"). S22의 실제 성적 공지 2개 모두 읽힘. (3) 그림·애매한 공지: 알림·알림 기록의 "통계 저장" 버튼이 채팅 입력창만 채우고(보내지 않음) 비서가 `etl_view_image`로 읽어 `score_stats_save`.
 어림(`ScoreStats.position`): 사분위 있으면 (min,0)…(Q1,25)…(Q3,75)…(max,100) 직선 보간 → 10% 폭 "상위 약 30~40%"(동점·끝 모름은 범위를 넓힘), 평균+표준편차만이면 "(정규분포 가정)", 평균만이면 "평균보다 N점 높아요"까지만. 정확한 등수는 말하지 않는다.
-성적 알림(`AssignmentWatch`, `changeAlerts`)은 분포가 있으면 펼친 본문에 한 줄, 점수 뒤에 분포가 처음 보이면 "성적 통계" 알림(기준선 `WatchState.statsInitialized`, `WatchRecord.statsSeen`). 서랍 → "성적 통계"(`chat/ScoreStatsActivity`: 과목별 카드, 막대 그림, 내 점수 넣기, 지우기, 숨긴 과목 제외). 도구: `etl_grades`에 `stats`·`position`, `score_stats`(읽기), `score_stats_save`·`score_stats_delete`(쓰기 권한 "성적 통계" `WriteScope.SCORES`, 확인 창, 채팅 한 줄). eTL 연결 해제가 지운다(개인정보처리방침 1.4). 디버그: `adb shell am broadcast -n kr.snu.etlassistant.phase0/kr.snu.etlassistant.debug.ScoreStatsProbeReceiver [--ez all_terms true] [--ez shape true]` → `logcat -s ScoreProbe`(집계·키 이름만, 점수 값 없음). 상세는 `docs/phase3-log.md` "성적 통계".
+성적 알림(`AssignmentWatch`, `changeAlerts`)은 분포가 있으면 펼친 본문에 한 줄, 점수 뒤에 분포가 처음 보이면 "성적 통계" 알림(기준선 `WatchState.statsInitialized`, `WatchRecord.statsSeen`). 서랍 → "성적 통계"(`chat/ScoreStatsActivity`: 과목별 카드, 막대 그림, 내 점수 넣기, 지우기, 숨긴 과목 제외). 도구: `etl_grades`에 `stats`·`position`, `score_stats`(읽기), `score_stats_save`·`score_stats_delete`(쓰기 권한 "성적 통계" `WriteScope.SCORES`, 끔/켬, 켬이면 확인 창 없이 바로, 채팅 한 줄). eTL 연결 해제가 지운다(개인정보처리방침 1.4). 디버그: `adb shell am broadcast -n kr.snu.etlassistant.phase0/kr.snu.etlassistant.debug.ScoreStatsProbeReceiver [--ez all_terms true] [--ez shape true]` → `logcat -s ScoreProbe`(집계·키 이름만, 점수 값 없음). 상세는 `docs/phase3-log.md` "성적 통계".
 **게시판 성적 공지(2026-11-30)**: 성적 통계 화면 새로고침은 공지 120일분과 LearningX 게시판의 성적 글도 기기 안 파서로 읽는다(`notify/BoardScoreStats`, 공지 게시판이나 공지로 표시된 글만, 비밀글·답글 제외, 과목당 본문 40개·게시판당 10쪽, 화면 자동 갱신은 6시간에 한 번 `ScoreStatsStore.scannedAt`). 키 `board:{과목}:{게시판}:{글}:{시험키}:{분반}`(Canvas 공지 ID와 섞지 않음, 지우면 다시 안 넣음), 출처 "게시판 공지". 막대는 0~배점 축(배점 없으면 아는 최고 값) 위에 실제 최저~최고·Q1~Q3·중앙값·평균·내 점수. 디버그 `ScoreStatsProbeReceiver --ez boards true [--es course 과목명]`(집계 값은 고른 과목만 로그). 실제 게시판 데이터로 기기 확인 전.
 
 **학식 메뉴 알림(2026-11-30, 사용자 요청)**: 서울대 생협 식단(`snuco.snu.ac.kr/foodmenu/?date=`, 아래 외부 예외 셋)을 기기 안에서 읽어(`meal/MealParser`, 13곳, 안정 ID `MealRestaurants`, 목록 밖 새 식당 `n:{이름}`) 고른 식당의 그 끼니 메뉴를 끼니 시각에 알린다(채널 `meal` DEFAULT, 키 `meal:{날짜}:{끼니}`, 메뉴 없는 끼니·날은 안 보냄, 기본 아침 끔 07:30·점심 11:30·저녁 17:30·주말 끔, 방해 금지 미적용 = 직접 정한 시각).
@@ -391,14 +391,17 @@ Codex 실행·추가 서버·알림 발송은 없다. 단위 테스트와 debug 
 
 ## 보안 규칙
 
-- **비서 쓰기 권한(2026-11-26)**: 설정에서 내 마감·시험 / 보강·휴강 / 캘린더 / 파일 만들기에 `OFF`·`ASK`(기본)·`AUTO_ADD`를 따로 정한다.
+- **비서 쓰기 권한(2026-11-26)**: 설정에서 내 마감·시험 / 보강·휴강 / 캘린더에 `OFF`·`ASK`·`AUTO_ADD`를 따로 정한다. 파일 만들기·성적 통계는 끔/켬만.
+  **기본값(2026-11-30 사용자 결정)**: 내 마감·시험과 보강·휴강은 `AUTO_ADD`, 캘린더는 `ASK`(`WriteScope.defaultMode`). 설정에서 직접 고른 값만 저장되므로(키 없음 = 기본) 직접 고른 사용자는 그대로다.
+  기본값으로 켜진 AUTO_ADD에는 동의 창을 띄우지 않는다(설정에서 다른 값으로 바꿨다가 다시 켤 때만 동의 창). Windows도 같은 규칙(`SchoolTools.write`: 내 마감·보강/휴강 추가는 턴마다 합쳐 5개까지 확인 없이, 설정 화면은 없음). iOS는 쓰기 정책이 없어 항상 확인한다.
   `WritePolicy`가 순수 판정, `WritePolicySettings`가 저장, `AiWriteApproval`이 실행 직전에 적용한다. OFF는 도구 목록에서도 숨기고 이미 알려진 도구 호출도 거절한다.
-  AUTO_ADD는 사용자가 동의해야 켜지며 한 턴 전체에서 추가 5개까지만 자동이다. 이후 추가와 모든 수정·삭제는 확인 창을 거친다. 자동 쓰기도 채팅 화면이 붙어 있어야 하며 결과 기록·캘린더 되돌리기는 유지한다.
+  직접 켜는 AUTO_ADD는 사용자가 동의해야 하며 한 턴 전체에서 추가 5개까지만 자동이다. 이후 추가와 모든 수정·삭제는 확인 창을 거친다. 자동 쓰기도 채팅 화면이 붙어 있어야 하며 결과 기록·캘린더 되돌리기는 유지한다.
   **파일 만들기(PDF)는 끔/켬만 둔다(2026-11-28, `WriteScope.reviewed=false`, `WritePolicy.direct`)**: 0.3.4~0.3.6은 PDF도 확인 창(기본 ASK)과 채팅 화면 연결을 요구해, 답이 오래 걸리는 동안 화면이 꺼지거나
   다른 앱으로 가면(onPause → `detachHost`) 또는 90초 안에 못 누르면 `WriteApprovalGate.Denied`("변경을 승인하지 않아 실행하지 않았어요. 다시 실행하려면 사용자가 새로 요청해야 해요.")로 PDF가 안 만들어졌다.
   이슈 #8 원안도 PDF는 "끔이면 거절"뿐이었다. PDF는 사용자가 요청한 결과물이고 새 파일 하나를 더할 뿐 일정·기존 파일을 바꾸지 않으므로, 켬이면 확인 창·채팅 화면·자동 한도 없이 바로 만든다(예전 AUTO_ADD 저장값도 켬).
   끔은 그대로 도구를 숨기고 실행 직전에 거절한다. 내 마감·보강/휴강·캘린더 쓰기와 모든 수정·삭제는 그대로 확인을 거친다. 판정 순서는 `WriteRunner`(Context 없이 시험). Codex 쪽 승인은 원인이 아니다(`default_tools_approval_mode = "approve"`면 `mcp_permission_prompt_is_auto_approved`가 바로 통과).
   임시 PDF를 비공개 캐시에 준비한 뒤 작업 폴더·폰 사본으로 공개한다. 도구 목록은 연결 때 정해지므로 OFF 해제 후에는 비서를 다시 연결한다.
+  **성적 통계도 끔/켬만 둔다(2026-11-30 사용자 결정, `WriteScope.SCORES.direct` = 저장·고치기·지우기 전부)**: 폰 안 참고 데이터라 켬이면 확인 창·채팅 화면·자동 한도 없이 바로 하고 채팅 한 줄은 남긴다(예전 ASK/AUTO_ADD 저장값은 켬). Windows도 확인 창 없이 바로.
 - eTL 토큰은 `myetl.snu.ac.kr`에만 보낸다. Keystore 기반으로 암호화해 저장하고, 로그·크래시 리포트·에러 메시지에 절대 남기지 않는다.
 - eTL에는 GET 요청만 보낸다. 제출·수정 같은 쓰기 요청은 구현하지 않는다.
   **예외 하나(2026-11-21, 사용자 승인)**: 게시판(LearningX) 토큰을 받기 위한 LTI 실행 POST. eTL 호스트의 `/learningx/lti/…`로만,

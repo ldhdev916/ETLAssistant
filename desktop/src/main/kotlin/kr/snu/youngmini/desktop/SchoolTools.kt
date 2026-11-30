@@ -79,9 +79,16 @@ class SchoolTools(private val materials:Materials,private val school:SchoolFeatu
             else->throw UnknownToolException(name)
         }
     }
+    private companion object {
+        val AUTO_ADD_TOOLS=setOf("my_deadline_add","timetable_change_add")
+        const val MAX_AUTO_PER_TURN=5
+    }
     private fun write(name:String,args:JSONObject,context:ToolContexts.Context?):Any {
         val ctx=context?:throw EtlException("변경은 실행 중인 대화에서만 요청할 수 있어요")
-        val ui=approvals?:throw EtlException("변경 확인 창이 연결되지 않았어요")
+        // 성적 통계는 기기 안 참고 데이터라 저장·지우기 모두 확인 창 없이 바로 한다(2026-11-30 사용자 결정, Android WriteScope.SCORES와 같음).
+        // 내 마감·시험과 보강·휴강의 추가는 한 턴에 합쳐 5개까지 확인 없이(Android 기본값 AUTO_ADD와 같음). 수정·삭제와 그 뒤 추가는 확인.
+        val direct=name.startsWith("score_stats")||(name in AUTO_ADD_TOOLS&&ctx.autoAdds.incrementAndGet()<=MAX_AUTO_PER_TURN)
+        val ui=if(direct)null else approvals?:throw EtlException("변경 확인 창이 연결되지 않았어요")
         val before=when {name.startsWith("my_deadline")->agenda.snapshot().optJSONArray("personalSeries")?.toString()?:"[]";name.startsWith("timetable")->school.snapshot().getJSONArray("changes").toString();else->school.scoreRows().toString()}
         val personal=agenda.snapshot().optJSONArray("personalSeries")?:JSONArray()
         val old=(0 until personal.length()).map {personal.getJSONObject(it)}.find {it.optString("id")==args.optString("id")}
@@ -109,10 +116,12 @@ class SchoolTools(private val materials:Materials,private val school:SchoolFeatu
             "score_stats_save"->{title="성적 통계 저장";preview="${args.optString("course")} · ${args.optString("title")}\n분포: ${args.optJSONObject("stats")?.toString(2)}\n내 점수: ${args.opt("my_score")?:"미입력"}";action={JSONObject().put("ok",true).put("id",school.saveScore(args))}}
             else->{title="성적 통계 삭제";val rows=school.scoreRows();val entry=(0 until rows.length()).map {rows.getJSONObject(it)}.find {it.getString("id")==args.getString("id")}?:throw EtlException("통계를 다시 조회해 주세요");preview="${entry.optString("course")} · ${entry.getString("title")}";action={school.deleteScore(entry.optJSONArray("ids")?.let {a->(0 until a.length()).map {a.getString(it)}}?:listOf(entry.getString("id")));JSONObject().put("ok",true)}}
         }
-        return ui.execute(ctx.chatId,title,preview,check={
+        val check={
             if(!ctx.active||!canWrite(ctx.chatId))throw EtlException("이 대화의 작업이 끝나 변경을 취소했어요")
             val current=when {name.startsWith("my_deadline")->agenda.snapshot().optJSONArray("personalSeries")?.toString()?:"[]";name.startsWith("timetable")->school.snapshot().getJSONArray("changes").toString();else->school.scoreRows().toString()}
             if(current!=before)throw EtlException("확인하는 동안 자료가 바뀌었어요. 다시 조회해 주세요")
-        },action=action)
+        }
+        if(ui==null){check();return action()}
+        return ui.execute(ctx.chatId,title,preview,check=check,action=action)
     }
 }

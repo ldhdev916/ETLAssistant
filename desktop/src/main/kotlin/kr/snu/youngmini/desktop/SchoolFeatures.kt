@@ -75,10 +75,11 @@ class SchoolFeatures(private val paths:AppPaths,private val materials:Materials,
         data.put("customClasses",JSONObject(TimetableLogic.toJson(TimetableLogic.Weekly("",0,custom().filterNot {it.courseId==id}+valid,emptyList()))).getJSONArray("courses"));commit();return id
     }
     @Synchronized fun deleteClass(id:Long){require(id<0);data.put("customClasses",JSONObject(TimetableLogic.toJson(TimetableLogic.Weekly("",0,custom().filterNot {it.courseId==id},emptyList()))).getJSONArray("courses"));commit()}
+    private val changeIds=java.util.concurrent.atomic.AtomicLong()
     @Synchronized fun saveChange(o:JSONObject):Long {
         val kind=o.getString("kind");val course=o.getString("course").trim();val start=o.optString("start").takeIf {it.isNotBlank()};val end=o.optString("end").takeIf {it.isNotBlank()}
         TimetableLogic.validateChange(kind,course,start,end)?.let {throw EtlException(it)}
-        val date=LocalDate.parse(o.getString("date"));val id=o.optLong("id").takeIf {it>0}?:System.currentTimeMillis()
+        val date=LocalDate.parse(o.getString("date"));val id=o.optLong("id").takeIf {it>0}?:changeIds.updateAndGet {maxOf(System.currentTimeMillis(),it+1)} // 확인 없이 연달아 추가해도 ID가 겹치지 않게
         val ch=TimetableLogic.Change(id,date,kind,course,o.optLong("course_id").takeIf {it!=0L},start,end,o.optString("room").take(80),o.optString("note").take(500))
         data.put("changes",JSONArray(TimetableLogic.changesToJson(changes().filterNot {it.id==id}+ch)));commit();return id
     }

@@ -272,7 +272,7 @@ private fun WritePermissionsSection() {
     }
     Section("비서 쓰기 권한") {
         SettingsCard {
-            Caption("비서가 요청받은 변경을 처리하는 방식을 정해요. 수정·삭제는 항상 확인해요. 캘린더는 캘린더 연동 설정도 켜져 있어야 해요. 파일 만들기는 새 파일만 만들고 다른 것을 바꾸지 않아 켜 두면 확인 없이 바로 만들어요.")
+            Caption("비서가 요청받은 변경을 처리하는 방식을 정해요. 일정·시간표·캘린더의 수정·삭제는 항상 확인해요. 캘린더는 캘린더 연동 설정도 켜져 있어야 해요. 파일 만들기와 성적 통계는 켜 두면 확인 없이 바로 처리하고 채팅에 기록을 남겨요.")
             for (scope in WriteScope.entries) {
                 Spacer(Modifier.height(16.dp))
                 Text(scope.label, style = DesignSystemTheme.typography.body1Medium, color = DesignSystemTheme.colors.foregroundNeutralPrimary)
@@ -773,7 +773,6 @@ private fun NotifySection(s: SettingsState, a: SettingsActions) {
                 SwitchRow("정상 제출도 알리기", "문제가 없을 때도 \"제출 확인됐어요\"를 소리·팝업 없이 알림창에 남겨요", n.submitOkAlerts) { v -> a.updateNotify { it.copy(submitOkAlerts = v) } }
             }
             SwitchRow("새 강의자료 알림", "4시간마다 과목별 파일 목록을 보고 새 자료가 올라오면 알려줘요. 누르면 비서에게 받아 달라고 할 수 있어요", n.newFileAlerts) { v -> a.updateNotify { it.copy(newFileAlerts = v) } }
-            SwitchRow("앱을 열 때 등록할 공지 보여 주기", "아직 넣지 않은 시험·과제·동영상 강의·보강·휴강 공지가 새로 오면 채팅 화면에서 한 번 보여 줘요", n.pendingSheet) { v -> a.updateNotify { it.copy(pendingSheet = v) } }
             SwitchRow("시험 끝나면 수고했어요 알림", "내 일정에 넣은 시험에 끝 시각이 있으면 끝난 뒤 한 번 알려줘요(방해 금지 시간에는 보내지 않아요)", n.examDoneAlerts) { v -> a.updateNotify { it.copy(examDoneAlerts = v) } }
             SwitchRow("수업 알림", "시간표(수강편람 + 보강·휴강)의 수업 시작 ${n.classLeadMinutes}분 전에 알려줘요", n.classAlerts) { v -> a.updateNotify { it.copy(classAlerts = v) } }
             if (n.classAlerts) {
