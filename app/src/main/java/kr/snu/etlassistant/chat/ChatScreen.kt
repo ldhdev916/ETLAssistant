@@ -82,6 +82,20 @@ class ChatViewModel : ViewModel() {
     var finishBar by mutableStateOf<FinishBarSpec?>(null)
     /** 다른 대화가 쓰기 확인을 기다림(위쪽 배너, 누르면 그 대화로). */
     var approvalElsewhere by mutableStateOf<String?>(null)
+    /** 확인을 기다리는 모든 대화(홈의 "진행 중인 대화"). */
+    var approvalChats by mutableStateOf<Set<String>>(emptySet())
+
+    // ---- 홈(2026-11-30): 앱을 열면 먼저 보이는 화면. 같은 화면(액티비티) 안의 한 자리라 답변·초안·첨부·확인 요청이 그대로 남는다. ----
+    /** 지금 홈을 보이는가(아니면 채팅). */
+    var home by mutableStateOf(true)
+    /** 홈의 "영민이에게 물어보기" 입력(보내기를 눌러야 새 대화로 간다). */
+    var homeInput by mutableStateOf(TextFieldValue(""))
+    /** 폰 안 저장소에서 읽은 홈 재료([HomeData.load]). 읽기 전이면 null. */
+    var homeData by mutableStateOf<HomeLogic.Input?>(null)
+    /** 홈을 계산하는 시각(보이는 동안 30초마다 올린다). */
+    var homeNow by mutableStateOf(java.time.Instant.now())
+    var homeLoading by mutableStateOf(false)
+    var homeError by mutableStateOf<String?>(null)
 
     /** 대화마다 입력창 글과 보낼 첨부를 따로 둔다(다른 대화로 옮겼다 돌아오면 그대로). */
     private val drafts = HashMap<String, Pair<TextFieldValue, List<Attachment>>>()
@@ -153,15 +167,24 @@ class ChatActions(
     val onMeal: () -> Unit = {},
     /** 상단 칩 "내 점수 확인할 성적 파일 N개"(2026-11-30): 성적 통계 화면의 확인 창. */
     val onGradePending: () -> Unit = {},
+    /** 서랍의 "홈"·채팅에서 뒤로(2026-11-30). */
+    val onHome: () -> Unit = {},
+    /** 홈 화면의 일들. */
+    val home: HomeActions = HomeActions(),
 )
 
 @Composable
 fun ChatRoot(vm: ChatViewModel, a: ChatActions) {
     DesignSystemTheme {
-        ChatScreen(vm, a)
+        // 채팅에서 뒤로 가면 홈, 홈에서 뒤로 가면 앱을 나간다(기본 동작). 서랍이 열려 있으면 서랍이 먼저 닫힌다.
+        androidx.activity.compose.BackHandler(enabled = !vm.home) { a.onHome() }
+        AppDrawer(vm, a) { openDrawer ->
+            if (vm.home) HomeRoot(vm, a, openDrawer) else ChatScreen(vm, a, openDrawer)
+        }
         // 새 버전이 있으면 앞에 팝업(하루 한 번까지, update/UpdatePrompt).
         kr.snu.etlassistant.update.UpdatePrompt()
-        // 채팅을 열 때 뜨는 창은 한 실행에 하나: 업데이트 팝업 > 받은 파일 정리 선택 > 학식 알림 묻기(나머지는 다음 기회로).
+        // 앱을 열 때 뜨는 창은 한 실행에 하나: 업데이트 팝업 > 받은 파일 정리 선택 > 학식 알림 묻기(나머지는 다음 기회로).
+        // 홈과 채팅이 같은 화면 안이라 처음 보이는 쪽(보통 홈, 2026-11-30) 위에 한 번만 뜬다.
         val context = androidx.compose.ui.platform.LocalContext.current
         val updating = androidx.compose.runtime.remember { kr.snu.etlassistant.update.updatePromptPending(context) }
         val cleaning = androidx.compose.runtime.remember { kr.snu.etlassistant.files.cleanupPromptPending(context) }
@@ -174,18 +197,13 @@ fun ChatRoot(vm: ChatViewModel, a: ChatActions) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 서랍(대화 목록·홈·내 일정…)을 홈과 채팅이 함께 쓴다. [content]는 서랍을 여는 함수를 받는다.
+ * 홈을 보는 동안에는 지금 대화를 선택된 것으로 칠하지 않는다.
+ */
 @Composable
-private fun ChatScreen(vm: ChatViewModel, a: ChatActions) {
+private fun AppDrawer(vm: ChatViewModel, a: ChatActions, content: @Composable (openDrawer: () -> Unit) -> Unit) {
     val c = DesignSystemTheme.colors
-
-    // 목록 갱신: version을 읽어 두면 올라갈 때마다 다시 그린다.
-    val messages = remember(vm.version) { CodexSession.model.messages.toList() }
-    val listState = rememberLazyListState()
-    // 목록은 reverseLayout이라 맨 아래가 index 0이다. 맨 아래를 보고 있으면 글이 늘어도 아래쪽에 붙어 있고,
-    // 위로 올려 보는 중이면 위치가 그대로다. 새 메시지가 생기면(scrollTick) 맨 아래로 내려간다.
-    LaunchedEffect(vm.scrollTick) { listState.scrollToItem(0) }
-
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     // 손가락으로 끌어서 열어도 목록을 새로 읽는다.
@@ -201,7 +219,7 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions) {
             ) {
                 ChatDrawer(
                     chats = vm.chatList,
-                    currentId = vm.currentChatId,
+                    currentId = if (vm.home) "" else vm.currentChatId,
                     onNew = { a.onNewChat(); closeDrawer() },
                     onOpen = { id -> a.onOpenChat(id); closeDrawer() },
                     onRename = a.onRenameChat,
@@ -213,10 +231,65 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions) {
                     onScoreStats = { a.onScoreStats(); closeDrawer() },
                     onMeal = { a.onMeal(); closeDrawer() },
                     scorePending = vm.gradePending,
+                    onHome = { a.onHome(); closeDrawer() },
+                    homeSelected = vm.home,
                 )
             }
         },
     ) {
+        content { drawerScope.launch { drawerState.open() } }
+    }
+}
+
+/** 홈: 받아 둔 값([ChatViewModel.homeData])과 시각으로 구역을 계산해 [HomeScreen]에 넘긴다(네트워크 없음). */
+@Composable
+private fun HomeRoot(vm: ChatViewModel, a: ChatActions, openDrawer: () -> Unit) {
+    val c = DesignSystemTheme.colors
+    val data = vm.homeData
+    val now = vm.homeNow
+    val home = remember(data, now) { data?.let { HomeLogic.build(it.copy(now = now)) } }
+    if (home == null) {
+        // 저장소를 읽는 동안(아주 짧다) 빈 바탕만 둔다(토큰 없음 안내가 잠깐 비치지 않게).
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(c.backgroundNeutralPrimary))
+        return
+    }
+    val chats = vm.chatList
+    val ui = HomeUi(
+        title = AppLook.chatTitle(androidx.compose.ui.platform.LocalContext.current),
+        home = home,
+        now = now,
+        loading = vm.homeLoading,
+        error = vm.homeError,
+        conversations = HomeLogic.conversations(vm.running, vm.approvalChats, chats),
+        lastChatTitle = chats.firstOrNull { it.id == vm.currentChatId }?.title,
+        activity = vm.activity,
+        currentChatId = vm.currentChatId,
+        approvalChat = vm.approvalElsewhere,
+        pendingNotices = vm.pendingNotices.size,
+        gradePending = vm.gradePending,
+        finishBar = vm.finishBar,
+    )
+    HomeScreen(ui, vm.homeInput, onInput = { vm.homeInput = it }, a = a.home, onMenu = openDrawer)
+    vm.finishBar?.let { bar ->
+        LaunchedEffect(bar) {
+            kotlinx.coroutines.delay(FinishBarSpec.SHOW_MS)
+            if (vm.finishBar == bar) vm.finishBar = null
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatScreen(vm: ChatViewModel, a: ChatActions, openDrawer: () -> Unit) {
+    val c = DesignSystemTheme.colors
+
+    // 목록 갱신: version을 읽어 두면 올라갈 때마다 다시 그린다.
+    val messages = remember(vm.version) { CodexSession.model.messages.toList() }
+    val listState = rememberLazyListState()
+    // 목록은 reverseLayout이라 맨 아래가 index 0이다. 맨 아래를 보고 있으면 글이 늘어도 아래쪽에 붙어 있고,
+    // 위로 올려 보는 중이면 위치가 그대로다. 새 메시지가 생기면(scrollTick) 맨 아래로 내려간다.
+    LaunchedEffect(vm.scrollTick) { listState.scrollToItem(0) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -224,7 +297,7 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions) {
             .systemBarsPadding()
             .imePadding()
     ) {
-        ChatTopBar(onMenu = { drawerScope.launch { drawerState.open() } }, onNewChat = a.onNewChat, onSettings = a.onSettings)
+        ChatTopBar(onMenu = openDrawer, onNewChat = a.onNewChat, onSettings = a.onSettings)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModelChip(
                 label = ModelCatalog.choiceLabel(vm.choice, vm.models),
@@ -320,8 +393,6 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions) {
             onAttach = a.onAttach,
             attachEnabled = vm.pending.size + vm.importing < AttachmentLogic.MAX_PENDING,
         )
-    }
-
     }
 
     if (vm.sheetOpen) {

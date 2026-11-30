@@ -102,10 +102,10 @@ class TimetableActivity : AppCompatActivity() {
             TimetableScreen(
                 weekly = weekly, changes = changeList, loading = loading,
                 draft = draft, onDraftDone = { draft = null },
-                // "✨ 비서가 공지 읽고 채우기": 창을 닫고 채팅 입력창에 요청을 채운다(보내지는 않는다).
+                // "✨ 비서가 공지 읽고 채우기": 창을 닫고 새 대화의 입력창에 요청을 채운다(보내지는 않는다, 2026-11-30부터 새 대화).
                 onAskAssistant = { d ->
                     draft = null
-                    runCatching { startActivity(Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_PREFILL, d.prefill).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+                    runCatching { startActivity(DraftIntents.askAssistant(this, d.prefill)) }
                 },
                 hiddenCourses = hiddenCourses,
                 onHiddenCourses = { startActivity(Intent(this, CourseAlertsActivity::class.java)) },

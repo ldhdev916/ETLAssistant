@@ -76,10 +76,16 @@ class NotifyHistoryActivity : AppCompatActivity() {
                 },
                 statsSaved = statsSaved,
                 // 성적 공지의 "통계 저장": 채팅 입력창에 요청만 채운다(보내지 않음). 이미 저장했으면 성적 통계 화면.
+                // 예전(2026-11-24 전) 시험 공지 기록의 "일정 정리 부탁"은 일정 등록 요청이라 새 대화로 연다(2026-11-30).
                 onPrefill = { entry ->
-                    val i = if (entry.announcementId?.let { it in statsSaved } == true) Intent(this, ScoreStatsActivity::class.java)
-                        else Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_PREFILL, entry.prefill)
+                    val prefill = entry.prefill
+                    val i = when {
+                        entry.announcementId?.let { it in statsSaved } == true -> Intent(this, ScoreStatsActivity::class.java)
+                        prefill != null && entry.action == kr.snu.etlassistant.notify.NotificationPlanner.EXAM_ACTION ->
+                            DraftIntents.askAssistant(this, prefill)
+                        else -> Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_PREFILL, prefill)
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
                     runCatching { startActivity(i) }
                 },
             )

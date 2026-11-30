@@ -13,10 +13,29 @@ import java.time.ZoneId
  * eTL 과제는 알림 확인 때 받은 결과를 [SnapshotCache]에 저장해 두고 화면을 열면 바로 보여 준다.
  */
 
-/** 마지막으로 받은 eTL 과제 목록(내 마감은 넣지 않는다). */
-data class CachedSnapshot(val takenAt: Long, val assignments: List<AssignmentItem>)
+/**
+ * 마지막으로 받은 eTL 과제 목록(내 마감은 넣지 않는다).
+ * [announcements]는 홈 화면의 "새 공지"용 최근 공지(2026-11-30): 확인할 때마다 받은 공지를 합쳐 [SnapshotCacheLogic.NOTICE_DAYS]일·
+ * [SnapshotCacheLogic.MAX_NOTICES]개까지 남긴다. 본문은 저장하지 않고 제목·과목·종류만 둔다(종류는 저장할 때 본문으로 판정).
+ */
+data class CachedSnapshot(val takenAt: Long, val assignments: List<AssignmentItem>, val announcements: List<CachedAnnouncement> = emptyList())
+
+/** 받아 둔 공지 한 줄(본문 없음). [category]는 [kr.snu.etlassistant.etl.Queries.AnnCategory] 이름(해당 없으면 null). */
+data class CachedAnnouncement(
+    val id: Long,
+    val courseId: Long,
+    val courseName: String,
+    val title: String,
+    val postedAt: Long,
+    val url: String?,
+    val category: String? = null,
+)
 
 object SnapshotCacheLogic {
+    /** 홈의 "새 공지"에 남겨 두는 기간과 개수. */
+    const val NOTICE_DAYS = 7L
+    const val MAX_NOTICES = 40
+
     fun toJson(s: CachedSnapshot): String = JSONObject()
         .put("version", 1)
         .put("takenAt", s.takenAt)
@@ -28,12 +47,19 @@ object SnapshotCacheLogic {
                     .put("subAt", a.submittedAt?.toEpochMilli() ?: JSONObject.NULL)
                     .also { o -> a.check?.let { c -> o.put("check", checkJson(c)) } })
             }
+        })
+        .put("announcements", JSONArray().also { arr ->
+            s.announcements.forEach { n ->
+                arr.put(JSONObject().put("id", n.id).put("cid", n.courseId).put("course", n.courseName).put("title", n.title)
+                    .put("at", n.postedAt).put("url", n.url ?: JSONObject.NULL).put("cat", n.category ?: JSONObject.NULL))
+            }
         }).toString()
 
     fun fromJson(s: String?): CachedSnapshot? = try {
         val o = JSONObject(s ?: return null)
         if (o.optInt("version") != 1) null else {
             val arr = o.optJSONArray("assignments") ?: JSONArray()
+            val anns = o.optJSONArray("announcements") ?: JSONArray()
             CachedSnapshot(o.optLong("takenAt"), (0 until arr.length()).mapNotNull { i ->
                 val a = arr.optJSONObject(i) ?: return@mapNotNull null
                 AssignmentItem(
@@ -44,10 +70,31 @@ object SnapshotCacheLogic {
                     if (!a.has("subAt") || a.isNull("subAt")) null else Instant.ofEpochMilli(a.optLong("subAt")),
                     a.optJSONObject("check")?.let(::checkFrom),
                 )
+            }, (0 until anns.length()).mapNotNull { i ->
+                val n = anns.optJSONObject(i) ?: return@mapNotNull null
+                CachedAnnouncement(n.optLong("id"), n.optLong("cid"), n.optString("course"), n.optString("title"), n.optLong("at"),
+                    if (n.isNull("url")) null else n.optString("url"), if (n.isNull("cat")) null else n.optString("cat").ifEmpty { null })
             })
         }
     } catch (_: Exception) {
         null
+    }
+
+    /**
+     * 새로 받은 공지를 받아 둔 공지에 합친다: 같은 ID는 새 값, [NOTICE_DAYS]일 지난 것은 버리고 최신순 [MAX_NOTICES]개.
+     * 이번 조회에서 공지를 못 받았으면([fresh]가 비어 있음) 받아 둔 것을 그대로 남긴다(기간만 정리).
+     */
+    fun mergeAnnouncements(old: List<CachedAnnouncement>, fresh: List<AnnouncementItem>, nowMs: Long): List<CachedAnnouncement> {
+        val incoming = fresh.map { a ->
+            CachedAnnouncement(a.id, a.courseId, a.courseName, a.title, a.postedAt.toEpochMilli(), a.url,
+                kr.snu.etlassistant.etl.Queries.announcementCategory(a.title, a.text)?.name)
+        }
+        val ids = incoming.map { it.id }.toSet()
+        val cutoff = nowMs - NOTICE_DAYS * 86_400_000L
+        return (incoming + old.filter { it.id !in ids })
+            .filter { it.postedAt >= cutoff }
+            .sortedByDescending { it.postedAt }
+            .take(MAX_NOTICES)
     }
 
     private fun checkJson(c: kr.snu.etlassistant.etl.SubmitCheck): JSONObject =
@@ -70,8 +117,10 @@ class SnapshotCache(context: Context) {
         val items = s.assignments.filter { it.courseId != MyDeadlines.COURSE_ID }
         if (items.isEmpty() && s.errors.isNotEmpty()) return
         val failedCourses = s.errors.map { it.substringBefore(':') }.toSet()
-        val kept = load()?.assignments.orEmpty().filter { old -> old.courseName in failedCourses && items.none { it.courseId == old.courseId } }
-        prefs.edit().putString("snapshot", SnapshotCacheLogic.toJson(CachedSnapshot(s.takenAt.toEpochMilli(), items + kept))).apply()
+        val before = load()
+        val kept = before?.assignments.orEmpty().filter { old -> old.courseName in failedCourses && items.none { it.courseId == old.courseId } }
+        val notices = SnapshotCacheLogic.mergeAnnouncements(before?.announcements.orEmpty(), s.announcements, s.takenAt.toEpochMilli())
+        prefs.edit().putString("snapshot", SnapshotCacheLogic.toJson(CachedSnapshot(s.takenAt.toEpochMilli(), items + kept, notices))).apply()
         kr.snu.etlassistant.widget.HomeWidgets.dataChanged(app)
         // 새로 받은 점수 분포는 성적 통계에 저장한다(받아 둔 옛 저장본에는 분포가 없어 건드리지 않는다).
         runCatching {

@@ -36,17 +36,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.wanted.android.wanted.design.actions.button.WantedButton
 import com.wanted.android.wanted.design.actions.chip.WantedChip
 import com.wanted.android.wanted.design.input.input.control.CheckBoxState
 import com.wanted.android.wanted.design.input.input.control.CheckBoxStyle
 import com.wanted.android.wanted.design.input.input.control.WantedCheckBox
 import com.wanted.android.wanted.design.theme.DesignSystemTheme
+import com.wanted.android.wanted.design.util.ButtonSize
+import com.wanted.android.wanted.design.util.ButtonType
+import com.wanted.android.wanted.design.util.ButtonVariant
 import kr.snu.etlassistant.chat.NotifyUiFormat
 import java.time.LocalDate
 
 /**
  * 설정 → 학식 알림(2026-11-30). 켜기, 자주 가는 식당(여러 개), 끼니마다 켜기·시각, 주말. 바꾸면 바로 저장하고 예약을 맞춘다.
  * 식당을 고르면 자동으로 켜진다(채팅 화면의 "식당 고르기"에서 들어온 경우).
+ * 아래 "완료"(2026-11-30 사용자 요청)를 누르면 닫힌다. 바꿀 때마다 바로 저장하므로 고른 것이 그대로 남고, 뒤로 가기도 그대로 된다.
  */
 class MealSettingsActivity : AppCompatActivity() {
     private val store by lazy { MealSettingsStore(this) }
@@ -153,8 +158,17 @@ class MealSettingsActivity : AppCompatActivity() {
                     }
                     Spacer(Modifier.height(16.dp))
                     Text("출처: ${MealClient.SOURCE}", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(24.dp))
                 }
+                // 뒤로 가기 말고도 분명히 끝낼 수 있게(첫 실행 안내의 "다음"과 같은 모양). 고를 때마다 이미 저장했으므로 닫기만 한다.
+                WantedButton(
+                    text = "완료",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                    type = ButtonType.PRIMARY,
+                    size = ButtonSize.LARGE,
+                    variant = ButtonVariant.SOLID,
+                    onClick = { finish() },
+                )
             }
         }
     }

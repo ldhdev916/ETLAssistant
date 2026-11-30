@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -175,13 +176,11 @@ class MyDeadlinesActivity : AppCompatActivity() {
                 initialDeadline = draftExisting ?: remember { kr.snu.etlassistant.notify.MyDeadlines.findByItemId(store.load(), intent.getLongExtra(kr.snu.etlassistant.widget.HomeWidgets.EXTRA_DEADLINE_ID, Long.MIN_VALUE)) },
                 draft = draftState,
                 onDraftDone = { draftState = null; draftExisting = null },
-                // "✨ 비서가 공지 읽고 채우기": 창을 닫고 채팅 입력창에 요청을 채운다(보내지는 않는다). 공지 내용은 이때만 비서(OpenAI)로 간다.
+                // "✨ 비서가 공지 읽고 채우기": 창을 닫고 새 대화의 입력창에 요청을 채운다(보내지는 않는다, 2026-11-30부터 새 대화).
+                // 공지 내용은 이때만 비서(OpenAI)로 간다.
                 onAskAssistant = { d ->
                     draftState = null
-                    runCatching {
-                        startActivity(Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_PREFILL, d.prefill)
-                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                    }
+                    runCatching { startActivity(DraftIntents.askAssistant(this, d.prefill)) }
                 },
                 onFilter = { filter = it },
                 onHideDone = { hideDone = it },
@@ -674,18 +673,20 @@ private fun DeadlineEmptyText(text: String) {
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun AgendaRow(r: Agenda.Row, now: Instant, onClick: () -> Unit, onToggleDone: () -> Unit, onDelete: () -> Unit, onCheck: (() -> Unit)? = null, onAddToCalendar: () -> Unit = {},
+internal fun AgendaRow(r: Agenda.Row, now: Instant, onClick: () -> Unit, onToggleDone: () -> Unit, onDelete: () -> Unit, onCheck: (() -> Unit)? = null, onAddToCalendar: () -> Unit = {},
     /** eTL 과제 줄이면 "나와 관계없는 과제로 숨기기"(2026-11-30). 길게 누르거나 ⋮ 메뉴로 연다. */
-    onHide: (() -> Unit)? = null) {
+    onHide: (() -> Unit)? = null,
+    /** 홈 화면(2026-11-30): 같은 모양에서 오른쪽 버튼(캘린더·지우기·숨기기·제출 확인)과 완료 표시를 빼고 누르기만 한다. */
+    compact: Boolean = false) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val clickable = r.mine != null || r.url != null || r.calendar != null
-    val label = when { r.mine != null -> "고치기"; r.calendar != null -> "캘린더에서 열기"; else -> "eTL에서 열기" }
+    val label = when { r.mine != null -> if (compact) "내 일정에서 열기" else "고치기"; r.calendar != null -> "캘린더에서 열기"; else -> "eTL에서 열기" }
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surfaceNeutralSecondary)
             .then(when {
-                onHide != null -> Modifier.combinedClickable(role = Role.Button, onClickLabel = label, onLongClickLabel = "숨기기 메뉴",
+                onHide != null && !compact -> Modifier.combinedClickable(role = Role.Button, onClickLabel = label, onLongClickLabel = "숨기기 메뉴",
                     onLongClick = { menu = true }, onClick = { if (clickable) onClick() })
                     .semantics { customActions = listOf(CustomAccessibilityAction("나와 관계없는 과제로 숨기기") { onHide(); true }) }
                 clickable -> Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
@@ -695,7 +696,9 @@ private fun AgendaRow(r: Agenda.Row, now: Instant, onClick: () -> Unit, onToggle
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (r.kind) {
-            Agenda.Kind.MINE -> IconButton(onClick = onToggleDone, modifier = Modifier.semantics { contentDescription = if (r.done) "'${r.title}' 완료 취소" else "'${r.title}' 완료" }) {
+            Agenda.Kind.MINE -> if (compact) Icon(Icons.Outlined.Event, contentDescription = "내 마감",
+                tint = c.foregroundNeutralSecondary, modifier = Modifier.padding(12.dp).size(24.dp))
+            else IconButton(onClick = onToggleDone, modifier = Modifier.semantics { contentDescription = if (r.done) "'${r.title}' 완료 취소" else "'${r.title}' 완료" }) {
                 Icon(if (r.done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, contentDescription = null,
                     tint = if (r.done) c.foregroundPositivePrimary else c.foregroundNeutralSecondary)
             }
@@ -723,6 +726,11 @@ private fun AgendaRow(r: Agenda.Row, now: Instant, onClick: () -> Unit, onToggle
             val whenText = Agenda.whenLabel(r, now)
             Text(listOf(whenText, r.subtitle).filter { it.isNotEmpty() }.joinToString(" · "), style = t.caption1Regular,
                 color = if (r.overdue) c.foregroundNegativePrimary else c.foregroundNeutralSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        if (compact) {
+            if (clickable) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.foregroundNeutralTertiary,
+                modifier = Modifier.padding(end = 8.dp).size(20.dp))
+            return@Row
         }
         if (onCheck != null) {
             IconButton(onClick = onCheck, modifier = Modifier.semantics { contentDescription = "'${r.title}' 제출 확인" }) {

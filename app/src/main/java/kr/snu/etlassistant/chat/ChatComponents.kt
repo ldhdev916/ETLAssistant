@@ -430,6 +430,9 @@ fun InputBar(
     onAttach: (AttachSource) -> Unit,
     attachEnabled: Boolean,
     modifier: Modifier = Modifier,
+    /** 홈의 "영민이에게 물어보기"(2026-11-30)는 첨부 없이 글만 받는다. */
+    showAttach: Boolean = true,
+    placeholder: String = "메시지를 입력하세요",
 ) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
@@ -442,13 +445,14 @@ fun InputBar(
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        AttachButton(enabled = attachEnabled, onAttach = onAttach, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
+        if (showAttach) AttachButton(enabled = attachEnabled, onAttach = onAttach, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 4.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                .then(if (showAttach) Modifier else Modifier.semantics { contentDescription = placeholder })
+                .padding(start = if (showAttach) 4.dp else 18.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
             textStyle = t.body1Regular.copy(color = c.foregroundNeutralPrimary),
             cursorBrush = SolidColor(c.foregroundBrandPrimary),
             maxLines = 5,
@@ -456,7 +460,7 @@ fun InputBar(
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.text.isEmpty()) {
-                        Text("메시지를 입력하세요", style = t.body1Regular, color = c.foregroundNeutralQuaternary)
+                        Text(placeholder, style = t.body1Regular, color = c.foregroundNeutralQuaternary)
                     }
                     inner()
                 }

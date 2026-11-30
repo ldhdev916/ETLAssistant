@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
@@ -74,6 +75,9 @@ fun ChatDrawer(
     onMeal: () -> Unit = {},
     /** 내 점수 확인할 성적 파일 수(서랍 "성적 통계" 옆 작은 표시, 2026-11-30). */
     scorePending: Int = 0,
+    /** 서랍 맨 위 "홈"(2026-11-30). [homeSelected]면 지금 홈을 보고 있다. */
+    onHome: (() -> Unit)? = null,
+    homeSelected: Boolean = false,
 ) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
@@ -84,6 +88,21 @@ fun ChatDrawer(
 
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
         Text("대화", style = t.title2Bold, color = c.foregroundNeutralPrimary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (onHome != null) Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .then(if (homeSelected) Modifier.background(c.surfaceBrandSubtle) else Modifier)
+                .clickable(role = SemRole.Button, onClick = onHome)
+                .semantics { if (homeSelected) stateDescription = "지금 보는 화면" }
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Home, contentDescription = null, tint = if (homeSelected) c.foregroundBrandPrimary else c.foregroundNeutralPrimary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text("홈", style = t.body1Medium, color = if (homeSelected) c.foregroundBrandPrimary else c.foregroundNeutralPrimary)
+        }
         Row(
             Modifier
                 .fillMaxWidth()

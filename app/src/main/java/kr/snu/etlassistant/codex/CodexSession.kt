@@ -324,6 +324,12 @@ object CodexSession {
     /** 보이는 채팅 화면. 없으면 답변이 끝날 때 기기 알림으로 알린다. */
     private val chatScreens = CopyOnWriteArraySet<Listener>()
 
+    /**
+     * 채팅 화면이 대화가 아니라 홈을 보이고 있다(2026-11-30). 그러면 지금 대화의 답변이 끝나도 보는 중이 아니므로 아래 막대로 알린다.
+     * 화면은 그대로 붙어 있으므로 답변·로그인·쓰기 확인은 멈추지 않는다.
+     */
+    @Volatile var homeShown: Boolean = false
+
     /** [chatScreen]: 채팅 화면이 붙는다(답변이 끝났을 때 막대로 알릴 수 있다). */
     fun attach(l: Listener, chatScreen: Boolean = false) {
         listeners += l
@@ -1138,7 +1144,7 @@ object CodexSession {
     /** 지금 보지 않는 대화가 끝나면 채팅 화면 아래 막대로, 채팅 화면이 안 보이면 기기 알림으로 알린다. */
     private fun announceFinish(chat: String, end: TurnEnd) {
         val text = TurnLogic.finishText(chats.get(chat)?.title, end == TurnEnd.COMPLETED)
-        when (TurnLogic.finishNotice(chat, chatId, chatScreens.isNotEmpty(), end, deleted = false)) {
+        when (TurnLogic.finishNotice(chat, if (homeShown) "" else chatId, chatScreens.isNotEmpty(), end, deleted = false)) {
             FinishNotice.NONE -> {}
             FinishNotice.BAR -> emit(SessionEvent.TurnFinished(chat, text))
             FinishNotice.NOTIFICATION -> notifyTurnFinished(chat, text)

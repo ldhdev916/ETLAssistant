@@ -38,6 +38,11 @@ import androidx.core.app.NotificationManagerCompat
 import kr.snu.etlassistant.notify.BatteryOpt
 import kr.snu.etlassistant.notify.Channel
 import kr.snu.etlassistant.notify.NotifySettingsStore
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 채팅 화면(Montage). Codex 세션은 이 화면이 열려 있을 때만 돌린다([CodexSession]이 화면이 모두 사라지면 일정 시간 뒤 멈춘다).
@@ -111,7 +116,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         val actions = ChatActions(
             onSend = { onSendClicked() },
             onSuggestion = { text -> send(text, clearInput = false) },
-            onNewChat = { newChat() },
+            onNewChat = { showChat(); newChat() },
             onSettings = { openSettings() },
             onMyDeadlines = { openMyDeadlines() },
             onTimetable = { startActivity(Intent(this, TimetableActivity::class.java)) },
@@ -140,7 +145,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
             },
             onAttach = { source -> attach(source) },
             onDrawerOpened = { refreshChats() },
-            onOpenChat = { id -> switchChat(id) },
+            onOpenChat = { id -> showChat(); switchChat(id) },
             onRenameChat = { id, title ->
                 CodexSession.renameConversation(id, title)
                 refreshChats()
@@ -149,7 +154,21 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
             attachments = AttachmentActions(onOpen = { openAttachment(it) }, onShare = { shareAttachment(it) },
                 onRedownload = { vm.setInput(AttachmentLogic.redownloadPrompt(it.name, kr.snu.etlassistant.files.GeneratedFilesLogic.isGeneratedPath(it.shownPath))) },
                 onSaveCopy = { saveAttachmentCopy(it) }, saveCopyLabel = kr.snu.etlassistant.files.SaveCopy.label(this)),
+            onHome = { showHome() },
+            home = homeActions(),
         )
+        // 홈(2026-11-30): 새로 열면 홈, 대화를 가리키는 진입(답변 완료 알림·입력창 채우기·공유)이면 채팅. 회전 뒤에는 보던 곳 그대로.
+        if (savedInstanceState == null) routeHome(intent, fresh = true)
+        else setHome(savedInstanceState.getBoolean(STATE_HOME, vm.home))
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // 홈이 보이는 동안 30초마다 시각을 올리고 저장소를 다시 읽는다(뒤의 확인 작업이 바꾼 값, "내 일정"과 같은 주기).
+                while (true) {
+                    delay(30_000)
+                    if (vm.home) loadHome()
+                }
+            }
+        }
         setContent { ChatRoot(vm, actions) }
         applyOpenChat(intent)
         applyPrefill(intent)
@@ -170,6 +189,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (ready) routeHome(intent, fresh = false)
         if (ready) applyOpenChat(intent)
         if (ready) applyPrefill(intent)
         intent.getStringExtra(EXTRA_SHARE_KEY)?.let { key ->
@@ -234,10 +254,21 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         if (ChatStore.isSafeId(id)) switchChat(id)
     }
 
-    /** 첫 실행 안내에서 고른 추천 질문을 입력창에 채워 둔다(자동으로 보내지는 않는다). */
+    /**
+     * 입력창에 글을 채워 둔다(자동으로 보내지는 않는다): 첫 실행 안내의 추천 질문, 알림의 "자료 받아줘"·"통계 저장" 등.
+     * [EXTRA_NEW_CHAT]이면(일정 등록을 비서에게 맡기기, [DraftIntents.askAssistant]) 새 대화를 열고 거기에 채운다.
+     * 보던 대화의 입력창 글·첨부는 그 대화에 남고, 답하는 중이면 그 답변도 그대로 이어진다.
+     */
     private fun applyPrefill(i: Intent?) {
         val text = i?.getStringExtra(EXTRA_PREFILL) ?: return
         i.removeExtra(EXTRA_PREFILL)
+        val fresh = i.getBooleanExtra(EXTRA_NEW_CHAT, false)
+        i.removeExtra(EXTRA_NEW_CHAT)
+        if (fresh) {
+            showChat()
+            newChat()
+            vm.scrollToBottom()
+        }
         vm.setInput(text)
     }
 
@@ -253,6 +284,11 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         updateBanner()
         if (shareKey != null) applyShare()
         loadPendingNotices()
+        CodexSession.homeShown = vm.home
+        if (vm.home) {
+            refreshChats()
+            loadHome(refreshIfStale = true)
+        }
         // 학식 메뉴를 앱이 앞에 있을 때 미리 받아 둔다(켜져 있고 오래됐을 때만 실제로 받는다).
         runCatching { kr.snu.etlassistant.meal.MealScheduler.refreshSoon(this) }
     }
@@ -300,12 +336,15 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         val host = approvalHost
         if (host == null) {
             vm.approvalElsewhere = null
+            vm.approvalChats = emptySet()
             return
         }
         if (isFinishing || isDestroyed) return
         val pending = kr.snu.etlassistant.etl.AiWriteApproval.pending()
-        val ui = TurnLogic.approvalUi(pending.map { it.id to CodexSession.chatForThread(it.origin) }, CodexSession.chatId)
+        // 홈에서는 보고 있는 대화가 없다: 대화를 아는 요청은 홈 배너·"진행 중인 대화"로 알리고, 누르면 그 대화에서 확인 창이 뜬다.
+        val ui = TurnLogic.approvalUi(pending.map { it.id to CodexSession.chatForThread(it.origin) }, if (vm.home) "" else CodexSession.chatId)
         vm.approvalElsewhere = (ui as? TurnLogic.ApprovalUi.Elsewhere)?.chatId
+        vm.approvalChats = pending.mapNotNull { CodexSession.chatForThread(it.origin) }.toSet()
         val request = (ui as? TurnLogic.ApprovalUi.Dialog)?.let { d -> pending.firstOrNull { it.id == d.requestId } }
         if (request?.id == approvalRequestId) return
         approvalDialog?.dismiss() // dismiss는 취소로 치지 않는다(다른 대화로 옮기면 창만 닫히고 요청은 남는다)
@@ -334,6 +373,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         approvalDialog = null
         approvalRequestId = null
         vm.approvalElsewhere = null
+        vm.approvalChats = emptySet()
         super.onPause()
     }
 
@@ -346,6 +386,122 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         }
         super.onStop()
     }
+
+    override fun onDestroy() {
+        // 홈 읽기 스레드를 닫는다(회전마다 새 화면이 생기므로). 줄 서 있던 읽기는 마저 끝난다.
+        homeLoader.shutdown()
+        super.onDestroy()
+    }
+
+    // ---- 홈(2026-11-30) -------------------------------------------------------
+    // 홈은 이 화면(액티비티) 안의 한 자리다. 그래서 홈으로 가도 세션·쓰기 확인의 화면 연결(attach/attachHost)이 그대로이고,
+    // 답하는 대화·입력창 초안·보낼 첨부·확인 요청이 취소되지 않는다. 매니페스트의 런처 별칭과 exported 채팅 화면도 그대로다.
+
+    /** 들어온 인텐트에 맞춰 홈/채팅을 고른다([HomeLogic.destination]). 엑스트라를 꺼내 쓰기 전에 부른다. */
+    private fun routeHome(i: Intent?, fresh: Boolean) {
+        val launcher = i?.action == Intent.ACTION_MAIN && i.hasCategory(Intent.CATEGORY_LAUNCHER)
+        when (HomeLogic.destination(fresh, launcher, openChat = i?.hasExtra(CodexSession.EXTRA_OPEN_CHAT) == true,
+            prefill = i?.hasExtra(EXTRA_PREFILL) == true, share = i?.hasExtra(EXTRA_SHARE_KEY) == true)) {
+            HomeLogic.Destination.HOME -> if (fresh) setHome(true) else showHome()
+            HomeLogic.Destination.CHAT -> if (fresh) setHome(false) else showChat()
+            HomeLogic.Destination.KEEP -> {}
+        }
+    }
+
+    private fun setHome(home: Boolean) {
+        vm.home = home
+        CodexSession.homeShown = home
+    }
+
+    private fun showHome() {
+        setHome(true)
+        refreshChats()
+        showWriteApproval()
+        loadHome(refreshIfStale = true)
+    }
+
+    private fun showChat() {
+        if (!vm.home) return
+        setHome(false)
+        showWriteApproval()
+        vm.scrollToBottom()
+    }
+
+    private val homeLoader = Executors.newSingleThreadExecutor()
+
+    /** 폰 안 저장소만 읽는다(화면 밖 스레드). [refreshIfStale]이면 받아 둔 eTL 정보가 3시간보다 오래됐을 때 뒤에서 새로 받는다. */
+    private fun loadHome(refreshIfStale: Boolean = false) {
+        val app = applicationContext
+        // 새로 받기가 화면이 닫힌 뒤에 끝나면 스레드가 이미 닫혀 있다(그때는 읽을 화면이 없다).
+        if (homeLoader.isShutdown) return
+        runCatching { homeLoader.execute {
+            val data = runCatching { HomeData.load(app) }.getOrNull() ?: return@execute
+            main.post {
+                vm.homeData = data
+                vm.homeNow = data.now
+                if (refreshIfStale && vm.home && HomeLogic.needsRefresh(data.hasToken, data.snapshot?.takenAt, System.currentTimeMillis())) refreshHome()
+            }
+        } }
+    }
+
+    private fun refreshHome() {
+        if (vm.homeLoading) return
+        vm.homeLoading = true
+        vm.homeError = null
+        val app = applicationContext
+        Thread({
+            val msg = runCatching { HomeData.refresh(app) }.getOrElse { "eTL 정보를 새로 받지 못했어요(${it.javaClass.simpleName})" }
+            main.post {
+                vm.homeLoading = false
+                vm.homeError = msg
+                loadHome()
+            }
+        }, "home-refresh").start()
+    }
+
+    /** "영민이에게 물어보기"에서 보내기를 눌렀다: 새 대화에 그 글을 넣고 보낸다. 못 보내면(준비 중·로그인 전) 글은 입력창에 남는다. */
+    private fun askFromHome(text: String) {
+        if (text.isBlank()) return
+        showChat()
+        newChat()
+        vm.homeInput = androidx.compose.ui.text.input.TextFieldValue("")
+        vm.setInput(text)
+        send(text, clearInput = true)
+    }
+
+    private fun homeActions() = HomeActions(
+        onSettings = { openSettings() },
+        onRefresh = { refreshHome() },
+        onAsk = { text -> askFromHome(text) },
+        onNewChat = { showChat(); newChat() },
+        onContinueChat = { showChat() },
+        onOpenChat = { id -> showChat(); switchChat(id) },
+        onMyDeadlines = { openMyDeadlines() },
+        onOpenRow = { r ->
+            val mine = r.mine
+            when {
+                // 내 마감·시험은 내 일정에서 그 항목의 창을 연다(위젯·알림과 같은 길).
+                mine != null -> startActivity(Intent(this, MyDeadlinesActivity::class.java)
+                    .putExtra(kr.snu.etlassistant.widget.HomeWidgets.EXTRA_DEADLINE_ID, kr.snu.etlassistant.notify.MyDeadlines.itemId(mine)))
+                r.url != null -> openLink(r.url)
+            }
+        },
+        onTimetable = { startActivity(Intent(this, TimetableActivity::class.java)) },
+        onMeal = { card ->
+            startActivity(Intent(this, kr.snu.etlassistant.meal.MealActivity::class.java).apply {
+                if (card != null) {
+                    putExtra(kr.snu.etlassistant.meal.MealActivity.EXTRA_DATE, card.date.toString())
+                    putExtra(kr.snu.etlassistant.meal.MealActivity.EXTRA_MEAL, card.meal.key)
+                }
+            })
+        },
+        onScoreStats = { startActivity(Intent(this, ScoreStatsActivity::class.java)) },
+        onHistory = { startActivity(Intent(this, NotifyHistoryActivity::class.java)) },
+        onNotice = { n -> n.url?.let { openLink(it) } },
+        onPendingNotices = { vm.pendingSheet = true },
+        onGradePending = { startActivity(Intent(this, ScoreStatsActivity::class.java).putExtra(ScoreStatsActivity.EXTRA_RESOLVE, "first")) },
+        onDismissFinish = { vm.finishBar = null },
+    )
 
     // ---- 보내기 --------------------------------------------------------------
 
@@ -454,6 +610,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         pendingSave?.let { outState.putString(STATE_PENDING_SAVE, it.toJson().toString()) }
+        outState.putBoolean(STATE_HOME, vm.home)
     }
 
     /** 시스템 문서 선택기를 연다(Drive가 있으면 그 안의 위치도 고를 수 있다). 지난번 저장한 위치에서 시작한다. */
@@ -531,8 +688,11 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
     override fun onEvent(e: SessionEvent) {
         when (e) {
             is SessionEvent.Busy -> vm.busy = e.busy
-            is SessionEvent.Running -> vm.running = e.chats
-            is SessionEvent.TurnFinished -> if (e.chatId != CodexSession.chatId) vm.finishBar = FinishBarSpec(e.chatId, e.text, System.nanoTime())
+            is SessionEvent.Running -> {
+                vm.running = e.chats
+                if (vm.home) refreshChats() // 홈의 "진행 중인 대화" 제목
+            }
+            is SessionEvent.TurnFinished -> if (e.chatId != CodexSession.chatId || vm.home) vm.finishBar = FinishBarSpec(e.chatId, e.text, System.nanoTime())
             is SessionEvent.ChatSwitched -> {
                 refreshChats()
                 showWriteApproval()
@@ -640,9 +800,12 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         /** 실제 채팅 화면 클래스 이름. 문자열로 화면을 열 곳(알림 등)은 런처 별칭 `…chat.ChatActivity` 대신 이것을 쓴다. */
         const val CLASS_NAME = "kr.snu.etlassistant.chat.ChatScreenActivity"
         const val EXTRA_PREFILL = "prefill"
+        /** [EXTRA_PREFILL]을 새 대화에 채운다(일정 등록을 비서에게 맡기기, 2026-11-30). */
+        const val EXTRA_NEW_CHAT = "newChat"
         /** "공유 → 영민이"로 받은 내용의 [ShareInbox] 키(내용 자체는 메모리에만 있다). */
         const val EXTRA_SHARE_KEY = "shareKey"
         private const val STATE_PENDING_SAVE = "pendingSave"
+        private const val STATE_HOME = "home"
         private const val KEY_NOTIFY_BANNER_DISMISSED = "notifyBannerDismissedAt"
     }
 }
