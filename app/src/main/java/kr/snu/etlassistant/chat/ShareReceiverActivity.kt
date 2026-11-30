@@ -25,14 +25,14 @@ object ShareIntentLogic {
 
     /**
      * ACTION_SEND(EXTRA_STREAM 하나 또는 글), ACTION_SEND_MULTIPLE(EXTRA_STREAM 여럿)을 해석한다. 다른 동작이면 null.
-     * 파일은 content:// 주소만 받고 중복을 뺀다. file:// 주소와 이 앱 자신의 제공자 주소([ownAuthorityPrefix]로 시작)는 버린다
+     * 파일은 content:// 주소만 받고 중복을 뺀다. file:// 주소와 이 앱 자신의 제공자 주소([ownAuthority] = `<applicationId>.files`)는 버린다
      * (다른 앱이 이 앱의 내부 파일을 대화에 첨부하게 만들지 못하게). 글은 제목(EXTRA_SUBJECT)이 본문에 없으면 앞줄에 붙이고 길이를 자른다.
      */
-    fun parse(action: String?, streams: List<String?>, text: String?, subject: String?, ownAuthorityPrefix: String = "kr.snu.etlassistant"): Content? {
+    fun parse(action: String?, streams: List<String?>, text: String?, subject: String?, ownAuthority: String): Content? {
         if (action != ACTION_SEND && action != ACTION_SEND_MULTIPLE) return null
         val files = streams.filterNotNull().map { it.trim() }
             .filter { it.startsWith("content://", ignoreCase = true) }
-            .filter { !it.substring("content://".length).substringBefore('/').startsWith(ownAuthorityPrefix, ignoreCase = true) }
+            .filter { !isOwnProvider(it, ownAuthority) }
             .distinct()
         val take = files.take(AttachmentLogic.MAX_PENDING)
         val body = text?.trim().orEmpty()
@@ -46,6 +46,20 @@ object ShareIntentLogic {
         }.take(MAX_TEXT_CHARS)
         if (take.isEmpty() && combined.isEmpty()) return Content(emptyList(), files.size, null)
         return Content(take, files.size - take.size, combined.ifEmpty { null })
+    }
+
+    /** 이 앱의 FileProvider 주소 이름(매니페스트의 `${applicationId}.files`). */
+    fun ownAuthority(applicationId: String): String = "$applicationId.files"
+
+    /**
+     * content:// 주소가 이 앱 자신의 제공자를 가리키는가. 주소 이름 부분(첫 `/`·`?`·`#` 앞)에서 `사용자@` 앞부분을 떼고
+     * 대소문자 없이 비교한다. 시스템은 `content://0@주소이름/…`의 `0@`을 사용자 번호로 읽고 떼어 내므로, 문자열 앞부분만
+     * 비교하면 그렇게 쓴 주소가 빠져나간다. `%40`처럼 인코딩한 것도 풀어서 본다. 풀 수 없는 주소 이름은 이 앱 것으로 보고 버린다.
+     */
+    internal fun isOwnProvider(uri: String, ownAuthority: String): Boolean {
+        val raw = uri.substring("content://".length).takeWhile { it != '/' && it != '?' && it != '#' && it != '\\' }
+        val decoded = runCatching { java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8") }.getOrNull() ?: return true
+        return decoded.substringAfterLast('@').trim().equals(ownAuthority, ignoreCase = true)
     }
 }
 
@@ -113,7 +127,7 @@ class ShareReceiverActivity : Activity() {
             i.action, streams,
             i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
             i.getStringExtra(Intent.EXTRA_SUBJECT),
-            ownAuthorityPrefix = packageName,
+            ownAuthority = ShareIntentLogic.ownAuthority(packageName),
         )
     }
 

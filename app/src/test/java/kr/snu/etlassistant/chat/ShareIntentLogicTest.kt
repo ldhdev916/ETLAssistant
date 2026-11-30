@@ -7,7 +7,8 @@ import org.junit.Test
 class ShareIntentLogicTest {
     private val send = ShareIntentLogic.ACTION_SEND
     private val multi = ShareIntentLogic.ACTION_SEND_MULTIPLE
-    private val own = "kr.snu.etlassistant"
+    private val own = ShareIntentLogic.ownAuthority("kr.snu.etlassistant.phase0")
+    private val ownPlay = ShareIntentLogic.ownAuthority("io.github.manig235.youngmini")
 
     @Test fun singleFile() {
         val c = ShareIntentLogic.parse(send, listOf("content://com.android.providers.downloads/1"), null, null, own)!!
@@ -34,13 +35,47 @@ class ShareIntentLogicTest {
     }
 
     @Test fun rejectsFileUrisOwnProviderAndOtherActions() {
-        val c = ShareIntentLogic.parse(multi, listOf("file:///data/data/kr.snu.etlassistant/files/a", "content://kr.snu.etlassistant.files/w/b",
-            "CONTENT://KR.SNU.ETLASSISTANT.files/x", "content://other.app/ok"), null, null, own)!!
+        val c = ShareIntentLogic.parse(multi, listOf("file:///data/data/kr.snu.etlassistant.phase0/files/a", "content://kr.snu.etlassistant.phase0.files/w/b",
+            "CONTENT://KR.SNU.ETLASSISTANT.phase0.files/x", "content://other.app/ok"), null, null, own)!!
         assertEquals(listOf("content://other.app/ok"), c.uris)
         assertNull(ShareIntentLogic.parse("android.intent.action.VIEW", listOf("content://x/1"), "t", null, own))
         assertNull(ShareIntentLogic.parse(null, emptyList(), "t", null, own))
         val empty = ShareIntentLogic.parse(send, emptyList(), "  ", null, own)!!
         assertEquals(emptyList<String>(), empty.uris)
         assertNull(empty.text)
+    }
+
+    @Test fun ownProviderWithUserInfoIsRejected() {
+        // 시스템은 "0@주소이름"의 0@을 사용자 번호로 읽고 떼어 낸다. 앞부분 문자열 비교로는 빠져나가던 주소.
+        val sneaky = listOf(
+            "content://0@kr.snu.etlassistant.phase0.files/w/secret",
+            "content://10@KR.SNU.Etlassistant.Phase0.FILES/w/secret",
+            "content://a@b@kr.snu.etlassistant.phase0.files/w/secret",
+            "content://0%40kr.snu.etlassistant.phase0.files/w/secret",
+            "content://kr.snu.etlassistant.phase0.files?x=1",
+            "content://kr.snu.etlassistant.phase0.files",
+        )
+        val c = ShareIntentLogic.parse(multi, sneaky + "content://0@com.other.app.files/ok", null, null, own)!!
+        assertEquals(listOf("content://0@com.other.app.files/ok"), c.uris)
+    }
+
+    @Test fun ownProviderMixedCaseIsRejected() {
+        assertEquals(emptyList<String>(), ShareIntentLogic.parse(send, listOf("content://Kr.Snu.EtlAssistant.Phase0.Files/w/a"), null, null, own)!!.uris)
+        assertEquals(emptyList<String>(), ShareIntentLogic.parse(send, listOf("content://0@IO.GITHUB.manig235.youngmini.files/w/a"), null, null, ownPlay)!!.uris)
+    }
+
+    @Test fun foreignAuthoritiesAreKept() {
+        val foreign = listOf(
+            "content://com.android.providers.media.documents/document/1",
+            "content://com.google.android.apps.docs.storage/document/acc%3D1",
+            // 이름이 비슷할 뿐 다른 앱의 제공자
+            "content://kr.snu.etlassistant.phase0.files.evil/x",
+            "content://kr.snu.etlassistant.other.files/x",
+        )
+        assertEquals(foreign, ShareIntentLogic.parse(multi, foreign, null, null, own)!!.uris)
+        // 각 빌드는 자기 주소 이름만 막는다
+        assertEquals(listOf("content://kr.snu.etlassistant.phase0.files/w/a"),
+            ShareIntentLogic.parse(send, listOf("content://kr.snu.etlassistant.phase0.files/w/a"), null, null, ownPlay)!!.uris)
+        assertEquals("io.github.manig235.youngmini.files", ownPlay)
     }
 }
