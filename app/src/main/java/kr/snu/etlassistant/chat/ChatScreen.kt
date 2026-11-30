@@ -72,6 +72,8 @@ class ChatViewModel : ViewModel() {
     /** 내 일정에 아직 넣지 않은 시험·과제 공지(채팅 상단 칩과 하단 시트). */
     var pendingNotices by mutableStateOf<List<kr.snu.etlassistant.notify.PendingNotice>>(emptyList())
     var pendingSheet by mutableStateOf(false)
+    /** 내 점수 확인할 성적 파일 수(채팅 상단 칩·서랍 표시, 2026-11-30). */
+    var gradePending by mutableStateOf(0)
     /** 답하는 대화(서랍의 돌아가는 표시). 지금 대화의 답변 여부는 [busy]. */
     var running by mutableStateOf<Set<String>>(emptySet())
     /** 다른 대화의 답변이 끝남(아래 막대 "보기"). */
@@ -147,6 +149,8 @@ class ChatActions(
     val onScoreStats: () -> Unit = {},
     /** 서랍의 "학식"(2026-11-30). */
     val onMeal: () -> Unit = {},
+    /** 상단 칩 "내 점수 확인할 성적 파일 N개"(2026-11-30): 성적 통계 화면의 확인 창. */
+    val onGradePending: () -> Unit = {},
 )
 
 @Composable
@@ -206,6 +210,7 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions) {
                     onHistory = { a.onHistory(); closeDrawer() },
                     onScoreStats = { a.onScoreStats(); closeDrawer() },
                     onMeal = { a.onMeal(); closeDrawer() },
+                    scorePending = vm.gradePending,
                 )
             }
         },
@@ -226,6 +231,10 @@ private fun ChatScreen(vm: ChatViewModel, a: ChatActions) {
             if (vm.pendingNotices.isNotEmpty()) {
                 com.wanted.android.wanted.design.actions.chip.WantedChip(text = "등록할 공지 ${vm.pendingNotices.size}개", onClick = { vm.pendingSheet = true },
                     modifier = Modifier.semantics { contentDescription = "등록 안 한 공지 ${vm.pendingNotices.size}개 보기" })
+            }
+            if (vm.gradePending > 0) {
+                com.wanted.android.wanted.design.actions.chip.WantedChip(text = "내 점수 확인할 성적 파일 ${vm.gradePending}개", onClick = a.onGradePending,
+                    modifier = Modifier.semantics { contentDescription = "내 점수 확인할 성적 파일 ${vm.gradePending}개 보기" })
             }
         }
         vm.banner?.let { spec ->

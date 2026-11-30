@@ -6,11 +6,20 @@ import {Dialog} from './Dialogs';
 import './school.css';
 
 const weekdays='월화수목금토일'.split('');
+const shortCourse=(n:string)=>n.replace(/^\d{4}-\d\s+/,'').replace(/\s*\(\d{3}\)$/,'');
 const dateString=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 export function SchoolDialog({state,view,onClose}:{state:State;view:'timetable'|'scores';onClose:()=>void}) {
   const [adding,setAdding]=useState(false),[editing,setEditing]=useState<SchoolCourse|ScoreRow|null>(null),[confirm,setConfirm]=useState<{action:string;ids?:string[];id?:number;title:string}|null>(null);
   const school=state.school;
   const courses=school.timetable.courses.filter(c=>c.course_id<0||!school.settings.hideTimetable.includes(c.course_id));
+  // 성적 통계 과목별 보기(2026-11-30, Android ScoreSummary와 같은 계산을 백엔드가 준다). 숨긴 과목은 칩에서 뺀다. 마지막 선택은 기억한다.
+  const chips=(school.scoreCourses||[]).filter(c=>!(c.key.startsWith('id:')&&school.courseModes[c.key.slice(3)]==='hide'));
+  const saved=(()=>{try{return localStorage.getItem('scoreCourse')||'all';}catch{return 'all';}})();
+  const [picked,setPicked]=useState(saved);
+  const course=picked==='all'||chips.some(c=>c.key===picked)?picked:'all';
+  const pick=(k:string)=>{setPicked(k);try{localStorage.setItem('scoreCourse',k);}catch{/* 저장 못 해도 화면은 동작 */}};
+  const summary=course==='all'?null:chips.find(c=>c.key===course)||null;
+  const shown=course==='all'?school.stats:school.stats.filter(r=>r.course_key===course).sort((a,b)=>(a.at||0)-(b.at||0));
   return <Dialog open wide title={view==='timetable'?'시간표':'성적 통계'} onClose={onClose} footer={<Button onClick={onClose}>완료</Button>}>
     {confirm&&<div className="school-confirm" role="alert"><p>“{confirm.title}”을 삭제할까요?</p><div className="button-row"><TextButton onClick={()=>setConfirm(null)}>취소</TextButton><Button size="small" color="negative" onClick={()=>{command({action:confirm.action,id:confirm.id,ids:confirm.ids});setConfirm(null);}}>삭제</Button></div></div>}
     {view==='timetable'?<>
@@ -23,9 +32,11 @@ export function SchoolDialog({state,view,onClose}:{state:State;view:'timetable'|
     </>:<>
       <div className="school-actions"><Button size="small" variant="outlined" onClick={()=>{setAdding(!adding);setEditing(null);}}>통계 추가</Button><TextButton disabled={!state.etlConnected} onClick={()=>command({action:'refreshAcademic'})}>eTL 성적 확인</TextButton></div>
       {(adding||editing)&&<ScoreForm key={editing?(editing as ScoreRow).id:'new'} state={state} item={editing as ScoreRow|null} onClose={()=>{setAdding(false);setEditing(null);}}/>}
-      <p className="school-note">점수 분포로 어림한 위치예요. 정확한 등수를 뜻하지 않아요.</p>
+      <p className="school-note">점수 분포로 어림한 위치예요. 성적 파일로 센 정확한 등수만 ‘약’ 없이 보여요.</p>
       {!school.stats.length&&<p className="empty-small">저장된 성적 통계가 없어요. eTL에서 공개한 통계는 확인할 때 가져와요.</p>}
-      {school.stats.map(row=><section className="score-row" key={row.id}><div><small>{row.course||'직접 입력'} · {row.source}</small><h3>{row.title}</h3><div className="score-numbers">{Object.entries(row.stats).map(([key,value])=><span key={key}>{({min:'최저',max:'최고',mean:'평균',q1:'하위 25%',median:'중앙값',q3:'상위 25%',stddev:'표준편차',count:'인원'} as Record<string,string>)[key]||key} <strong>{value}</strong></span>)}</div>{row.my_score!=null&&<p>내 점수 <strong>{row.my_score}</strong>{row.points_possible!=null&&` / ${row.points_possible}`}</p>}{row.position&&<p className="score-position">{row.position}</p>}</div><div className="button-row">{!row.id.startsWith('etl:')&&<TextButton size="small" onClick={()=>{setEditing(row);setAdding(false);}}>수정</TextButton>}<TextButton size="small" color="assistive" onClick={()=>setConfirm({action:'deleteScore',ids:row.ids||[row.id],title:row.title})}>삭제</TextButton></div></section>)}
+      {chips.length>1&&<div className="score-course-chips" role="radiogroup" aria-label="과목">{[{key:'all',name:'전체'},...chips].map(c=><button type="button" key={c.key} role="radio" aria-checked={c.key===course} className={c.key===course?'selected':''} onClick={()=>pick(c.key)}>{c.key==='all'?c.name:shortCourse(c.name)}</button>)}</div>}
+      {summary&&<section className="score-summary" aria-label="과목 요약"><h3>요약 · 항목 {summary.count}개</h3>{summary.diffs.length>0&&<p><small>평균 대비</small>{summary.diffs.map(d=>`${d.title} ${d.label}`).join(' · ')}</p>}{summary.trend.length>0&&<p><small>위치 추이</small>{summary.trend.map(t=>`${t.title} ${t.label}`).join(' → ')}</p>}</section>}
+      {shown.map(row=><section className="score-row" key={row.id}><div><small>{row.course||'직접 입력'} · {row.source}</small><h3>{row.title}</h3><div className="score-numbers">{Object.entries(row.stats).filter(([,value])=>typeof value==='number').map(([key,value])=><span key={key}>{({min:'최저',max:'최고',mean:'평균',q1:'하위 25%',median:'중앙값',q3:'상위 25%',stddev:'표준편차',count:'인원'} as Record<string,string>)[key]||key} <strong>{value}</strong></span>)}</div>{row.my_score!=null&&<p>내 점수 <strong>{row.my_score}</strong>{row.points_possible!=null&&` / ${row.points_possible}`}</p>}{row.position&&<p className="score-position">{row.position}</p>}</div><div className="button-row">{!row.id.startsWith('etl:')&&<TextButton size="small" onClick={()=>{setEditing(row);setAdding(false);}}>수정</TextButton>}<TextButton size="small" color="assistive" onClick={()=>setConfirm({action:'deleteScore',ids:row.ids||[row.id],title:row.title})}>삭제</TextButton></div></section>)}
     </>}
   </Dialog>;
 }

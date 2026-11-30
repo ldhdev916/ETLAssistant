@@ -117,6 +117,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
             onTimetable = { startActivity(Intent(this, TimetableActivity::class.java)) },
             onHistory = { startActivity(Intent(this, NotifyHistoryActivity::class.java)) },
             onScoreStats = { startActivity(Intent(this, ScoreStatsActivity::class.java)) },
+            onGradePending = { startActivity(Intent(this, ScoreStatsActivity::class.java).putExtra(ScoreStatsActivity.EXTRA_RESOLVE, "first")) },
             onMeal = { startActivity(Intent(this, kr.snu.etlassistant.meal.MealActivity::class.java)) },
             onBanner = { action ->
                 when (action) {
@@ -262,8 +263,13 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
     private fun loadPendingNotices() {
         Thread {
             val list = runCatching { kr.snu.etlassistant.notify.PendingNoticeStore(this).targets(this) }.getOrDefault(emptyList())
+            val grades = runCatching {
+                val filter = kr.snu.etlassistant.notify.CourseFilterStore(this).load()
+                kr.snu.etlassistant.notify.GradeFileStore(this).pending().count { !filter.hidden(it.source.courseId) }
+            }.getOrDefault(0)
             runOnUiThread {
                 vm.pendingNotices = list
+                vm.gradePending = grades
                 if (list.isEmpty()) vm.pendingSheet = false
             }
         }.start()

@@ -21,3 +21,5 @@
 /* 시간표·성적 통계·학식 세 버튼이 한 줄에 들어가게 */
 .school-nav{gap:2px;flex-wrap:wrap}.school-nav button{flex:1 1 auto;white-space:nowrap;gap:4px;padding:9px 2px}.school-nav svg{width:16px;height:16px;flex-shrink:0}
 .meal-toolbar>button{margin-left:auto}
+
+.score-course-chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}.score-course-chips button{border:1px solid #d6dde7;background:transparent;color:#344b6d;border-radius:999px;padding:5px 13px;font:inherit;font-size:13px;cursor:pointer}.score-course-chips button.selected{background:#3973be;border-color:#3973be;color:#fff}.score-summary{border-radius:10px;padding:14px 16px;margin-bottom:6px;background:#edf3fc}.score-summary h3{margin:0 0 4px;font-size:15px;font-weight:650;color:#344b6d}.score-summary p{margin:6px 0 0;font-size:14px;line-height:1.7}.score-summary small{display:block;font-size:12px;color:#8593a8}

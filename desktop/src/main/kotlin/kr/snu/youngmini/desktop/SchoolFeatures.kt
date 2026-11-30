@@ -34,7 +34,17 @@ class SchoolFeatures(private val paths:AppPaths,private val materials:Materials,
     @Synchronized fun courseMode(id:Long,mode:String){require(id>0&&mode in listOf("show","mute","hide"));val before=courseMode(id);data.getJSONObject("courseModes").put(id.toString(),mode);if(mode=="hide"&&before!="hide"){val ids=settings().getJSONArray("hideTimetable").longs();data.getJSONObject("settings").put("hideTimetable",JSONArray((ids+id).distinct()))};commit()}
     @Synchronized fun courseModes()=JSONObject(data.getJSONObject("courseModes").toString())
     private fun scores()=ScoreStats.fromJson(data.optJSONObject("scores")?.toString())
-    @Synchronized fun scoreRows()=JSONArray(ScoreStats.rows(scores().items).map {ScoreStats.toolJson(it).put("ids",JSONArray(it.ids))})
+    @Synchronized fun scoreRows()=JSONArray(ScoreStats.rows(scores().items).map {ScoreStats.toolJson(it).put("ids",JSONArray(it.ids)).put("course_key",ScoreSummary.courseKey(it.entry)).put("at",it.entry.fetchedAt)})
+    /** 과목별 보기(2026-11-30, Android와 같은 [ScoreSummary]): 과목 칩과 과목마다 요약(항목 수, 평균 대비, 위치 추이). */
+    @Synchronized fun scoreCourses():JSONArray {
+        val rows=ScoreStats.rows(scores().items)
+        return JSONArray(ScoreSummary.courses(rows).map {c->
+            val s=ScoreSummary.of(ScoreSummary.rowsOf(rows,c.key),0)
+            JSONObject().put("key",c.key).put("name",c.name).put("count",s.count)
+                .put("diffs",JSONArray(s.diffs.map {JSONObject().put("title",it.title).put("label",it.label)}))
+                .put("trend",JSONArray(s.trend.map {JSONObject().put("title",it.title).put("label",it.label).put("exact",it.exact)}))
+        })
+    }
     @Synchronized fun saveScore(o:JSONObject):String {
         fun number(k:String)=if(o.has(k)&&!o.isNull(k))o.getDouble(k)else null
         val st=o.optJSONObject("stats")?:JSONObject()
@@ -95,7 +105,7 @@ class SchoolFeatures(private val paths:AppPaths,private val materials:Materials,
     }
     @Synchronized fun snapshot():JSONObject {
         val w=weekly();val today=TimetableLogic.day(w,LocalDate.now(EtlLogic.KST),changes())
-        return JSONObject().put("settings",settings()).put("courseModes",courseModes()).put("stats",scoreRows()).put("timetable",JSONObject(TimetableLogic.toJson(w))).put("changes",JSONArray(TimetableLogic.changesToJson(changes()))).put("todayClasses",TimetableLogic.classesJson(today.classes)).put("cancelledClasses",TimetableLogic.classesJson(today.cancelled)).put("briefText",data.optString("briefText")).put("briefAt",data.optLong("briefAt")).put("lastCleanup",data.optJSONObject("lastCleanup")?:JSONObject.NULL)
+        return JSONObject().put("settings",settings()).put("courseModes",courseModes()).put("stats",scoreRows()).put("scoreCourses",scoreCourses()).put("timetable",JSONObject(TimetableLogic.toJson(w))).put("changes",JSONArray(TimetableLogic.changesToJson(changes()))).put("todayClasses",TimetableLogic.classesJson(today.classes)).put("cancelledClasses",TimetableLogic.classesJson(today.cancelled)).put("briefText",data.optString("briefText")).put("briefAt",data.optLong("briefAt")).put("lastCleanup",data.optJSONObject("lastCleanup")?:JSONObject.NULL)
     }
     @Synchronized fun briefing(snapshot:JSONObject,now:Long=System.currentTimeMillis()):String {
         val today=Instant.ofEpochMilli(now).atZone(EtlLogic.KST).toLocalDate();val classes=TimetableLogic.day(weekly(),today,changes()).classes.filter {it.courseId==null||it.courseId<0||!(courseMode(it.courseId)=="hide"&&it.courseId in settings().getJSONArray("hideTimetable").longs())}

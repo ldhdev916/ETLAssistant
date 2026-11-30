@@ -2,6 +2,7 @@ package kr.snu.etlassistant.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
@@ -71,6 +72,8 @@ fun ChatDrawer(
     onHistory: () -> Unit = {},
     onScoreStats: () -> Unit = {},
     onMeal: () -> Unit = {},
+    /** 내 점수 확인할 성적 파일 수(서랍 "성적 통계" 옆 작은 표시, 2026-11-30). */
+    scorePending: Int = 0,
 ) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
@@ -125,6 +128,11 @@ fun ChatDrawer(
                 Icon(icon, contentDescription = null, tint = c.foregroundNeutralPrimary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(label, style = t.body1Medium, color = c.foregroundNeutralPrimary)
+                if (action === onScoreStats && scorePending > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(c.foregroundBrandPrimary)
+                        .semantics { contentDescription = "내 점수 확인할 성적 파일 ${scorePending}개" })
+                }
             }
         }
         Spacer(Modifier.height(8.dp))

@@ -16,7 +16,7 @@ kotlin {
         kotlin.include("kr/snu/youngmini/portable/**")
         kotlin.include("kr/snu/youngmini/desktop/**")
         listOf("EtlClient", "EtlLogic", "EtlFiles", "Queries", "CourseAssignments", "FileDownloadResolver", "BoundedInput",
-            "ScoreStats", "ScoreStatsParser", "HwpText", "XlsxText", "Board").forEach {
+            "ScoreStats", "ScoreStatsParser", "ScoreSummary", "GradeSheet", "GradeFiles", "HwpText", "XlsxText", "Board").forEach {
             kotlin.include("kr/snu/etlassistant/etl/$it.kt")
         }
         listOf("AppServerClient", "ChatGptCredentials", "ChatGptOAuth", "ModelCatalog").forEach {
@@ -29,7 +29,7 @@ kotlin {
     sourceSets.test {
         kotlin.srcDir("../app/src/test/java")
         kotlin.include("kr/snu/youngmini/desktop/**")
-        listOf("EtlClient", "EtlFiles", "FileDownloadResolver", "XlsxText", "HwpText").forEach {
+        listOf("EtlClient", "EtlFiles", "FileDownloadResolver", "XlsxText", "HwpText", "GradeSheet", "ScoreSummary").forEach {
             kotlin.include("kr/snu/etlassistant/etl/${it}Test.kt")
         }
         kotlin.include("kr/snu/etlassistant/mcp/McpServerTest.kt")

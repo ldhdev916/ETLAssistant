@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,7 +47,18 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.wanted.android.wanted.design.actions.chip.WantedChip
+import kr.snu.etlassistant.etl.GradeFilePending
+import kr.snu.etlassistant.etl.GradeSheet
+import kr.snu.etlassistant.etl.ScoreSummary
+import kr.snu.etlassistant.notify.GradeFileStore
+import kr.snu.etlassistant.notify.GradeFileSync
+import kr.snu.etlassistant.notify.StudentIdStore
 import androidx.compose.ui.unit.dp
 import com.wanted.android.wanted.design.actions.button.textbutton.WantedTextButton
 import com.wanted.android.wanted.design.input.textinput.textfield.WantedTextField
@@ -79,18 +92,66 @@ class ScoreStatsActivity : AppCompatActivity() {
     private var hiddenCount by mutableStateOf(0)
     private var loading by mutableStateOf(false)
     private var autoRefreshed = false
+    /** 과목 칩 선택(마지막 선택을 기억, 그 과목이 사라지면 전체). */
+    private var course by mutableStateOf(ScoreSummary.ALL)
+    /** 내 점수를 못 찾은 성적 파일(출처만). */
+    private var pending by mutableStateOf<List<GradeFilePending>>(emptyList())
+    private var needsId by mutableStateOf(false)
+    private var resolving by mutableStateOf<GradeFilePending?>(null)
+    private var resolveState by mutableStateOf<ResolveState>(ResolveState.Idle)
+    private val uiPrefs by lazy { getSharedPreferences("score_stats_ui", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        course = uiPrefs.getString("course", null) ?: ScoreSummary.ALL
         setContent {
             ScoreStatsScreen(
                 rows = rows, hiddenCount = hiddenCount, loading = loading,
                 onBack = { finish() }, onRefresh = { refresh() },
                 onDelete = { r -> store.delete(r.ids); reload() },
                 onSetScore = { r, my, pts -> store.setMyScore(r.ids.first(), my, pts); reload() },
+                course = course, onCourse = { k -> course = k; uiPrefs.edit().putString("course", k).apply() },
+                pending = pending, needsId = needsId,
+                onSaveId = ::saveId, onResolve = { p -> resolveState = ResolveState.Idle; resolving = p },
             )
+            resolving?.let { p ->
+                GradeResolveDialog(p, resolveState, StudentIdStore(this).manualId.orEmpty(),
+                    onFind = { id, name -> resolve(p) { GradeFileSync.resolve(this, p.key, id, name) } },
+                    onChoose = { cand -> resolve(p) { GradeFileSync.choose(this, p.key, cand) } },
+                    onNone = { GradeFileSync.dismiss(this, p.key); resolving = null; reload() },
+                    onDismiss = { resolving = null })
+            }
         }
+        intent?.getStringExtra(EXTRA_RESOLVE)?.let { key ->
+            intent.removeExtra(EXTRA_RESOLVE)
+            reload()
+            resolving = pending.firstOrNull { it.key == key } ?: pending.firstOrNull()
+        }
+    }
+
+    /** "학번을 넣으면 …" 줄에서 저장: 다음 파일부터 자동으로 쓰고, 남은 보류 항목도 조용히 다시 맞춰 본다. */
+    private fun saveId(id: String) {
+        StudentIdStore(this).setManual(id, StudentIdStore(this).manualName)
+        toast("학번을 저장했어요. 성적 파일에서 내 점수를 다시 찾아볼게요")
+        Thread { runCatching { GradeFileSync.retryAll(this) }; runOnUiThread { reload() } }.start()
+    }
+
+    private fun resolve(p: GradeFilePending, block: () -> GradeFileSync.Resolve) {
+        resolveState = ResolveState.Working
+        Thread {
+            val r = runCatching(block).getOrElse { GradeFileSync.Resolve.Failed("확인하지 못했어요(${it.javaClass.simpleName})") }
+            if (r is GradeFileSync.Resolve.Found) runCatching { GradeFileSync.retryAll(this, except = p.key) }
+            runOnUiThread {
+                when (r) {
+                    is GradeFileSync.Resolve.Found -> { resolving = null; toast("내 점수를 찾아 넣었어요") }
+                    is GradeFileSync.Resolve.Choose -> resolveState = ResolveState.Choose(r.candidates)
+                    GradeFileSync.Resolve.NotFound -> resolveState = ResolveState.Message("이 파일에서 찾지 못했어요. 학번(과 이름)을 확인해 주세요")
+                    is GradeFileSync.Resolve.Failed -> resolveState = ResolveState.Message(r.message)
+                }
+                reload()
+            }
+        }.start()
     }
 
     override fun onStart() {
@@ -109,6 +170,9 @@ class ScoreStatsActivity : AppCompatActivity() {
         val all = store.rows()
         rows = all.filter { !filter.hidden(it.entry.courseId) }
         hiddenCount = all.size - rows.size
+        course = ScoreSummary.selected(course, ScoreSummary.courses(rows))
+        pending = runCatching { GradeFileStore(this).pending() }.getOrDefault(emptyList()).filter { !filter.hidden(it.source.courseId) }
+        needsId = pending.isNotEmpty() && runCatching { StudentIdStore(this).needsManual }.getOrDefault(false)
     }
 
     private fun refresh(quiet: Boolean = false) {
@@ -124,6 +188,9 @@ class ScoreStatsActivity : AppCompatActivity() {
                 val boards = BoardScoreStats.fetch(BoardClient(client, BoardSession.ownerOf(token)),
                     snapshot.courses, snapshot.assignments, snapshot.takenAt)
                 store.addNew(boards.entries)
+                // 성적 글에 붙은 엑셀·CSV 성적 파일도 조용히 받아 읽고 지운다(집계·내 점수만 저장).
+                runCatching { GradeFileSync.fromAnnouncements(this, token, snapshot, snapshot.takenAt) }.onFailure { if (it is EtlAuthException) throw it }
+                runCatching { GradeFileSync.process(this, token, boards.files, snapshot.assignments, snapshot.takenAt) }.onFailure { if (it is EtlAuthException) throw it }
                 store.markScanned(snapshot.takenAt.toEpochMilli())
                 val errors = snapshot.errors + boards.errors
                 if (errors.isEmpty()) null else "일부 통계를 받지 못했어요: ${errors.first()}"
@@ -143,6 +210,18 @@ class ScoreStatsActivity : AppCompatActivity() {
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    companion object {
+        /** 채팅 상단 칩 "내 점수 확인할 성적 파일 N개": 열면 그 항목(없으면 첫 항목) 확인 창을 띄운다. */
+        const val EXTRA_RESOLVE = "kr.snu.etlassistant.extra.GRADE_RESOLVE"
+    }
+}
+
+sealed class ResolveState {
+    object Idle : ResolveState()
+    object Working : ResolveState()
+    data class Choose(val candidates: List<GradeSheet.Candidate>) : ResolveState()
+    data class Message(val text: String) : ResolveState()
 }
 
 @Composable
@@ -150,6 +229,9 @@ private fun ScoreStatsScreen(
     rows: List<ScoreRow>, hiddenCount: Int, loading: Boolean,
     onBack: () -> Unit, onRefresh: () -> Unit, onDelete: (ScoreRow) -> Unit,
     onSetScore: (ScoreRow, Double?, Double?) -> Unit,
+    course: String, onCourse: (String) -> Unit,
+    pending: List<GradeFilePending>, needsId: Boolean,
+    onSaveId: (String) -> Unit, onResolve: (GradeFilePending) -> Unit,
 ) {
     DesignSystemTheme {
         val c = DesignSystemTheme.colors
@@ -163,7 +245,7 @@ private fun ScoreStatsScreen(
                 if (loading) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { WantedCircularProgressIndicator(modifier = Modifier.size(20.dp)) }
                 else IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, contentDescription = "새로 받기", tint = c.foregroundNeutralSecondary) }
             }
-            Text("시험·과제 점수 분포로 내 점수가 어디쯤인지 어림해요. 정확한 등수는 아니에요. 이 폰에만 저장돼요.",
+            Text("시험·과제 점수 분포로 내 점수가 어디쯤인지 어림해요. 학생별 점수가 든 성적 파일에서 내 행을 찾으면 정확한 등수를 보여 줘요. 이 폰에만 저장돼요.",
                 style = t.caption1Regular, color = c.foregroundNeutralSecondary, modifier = Modifier.padding(horizontal = 24.dp))
             Spacer(Modifier.height(12.dp))
             if (rows.isEmpty()) {
@@ -174,14 +256,27 @@ private fun ScoreStatsScreen(
                         style = t.body2Regular, color = c.foregroundNeutralTertiary)
                 }
             } else {
+                val courses = ScoreSummary.courses(rows)
+                CourseChips(courses, course, onCourse)
+                if (needsId) StudentIdLine(onSaveId)
                 LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val groups = rows.groupBy { it.entry.courseName.ifBlank { "과목 정보 없음" } }
-                    for ((course, list) in groups) {
-                        item(key = "h-$course") {
-                            Text(NoticeCourse.short(course), style = t.body2Medium, color = c.foregroundNeutralSecondary,
-                                modifier = Modifier.padding(start = 8.dp, top = 8.dp).semantics { heading() })
+                    fun pendingOf(r: ScoreRow) = pending.firstOrNull { p -> r.ids.any { it.removePrefix("xlsx:").startsWith(p.key + ":") } }
+                    if (course == ScoreSummary.ALL) {
+                        val groups = rows.groupBy { it.entry.courseName.ifBlank { "과목 정보 없음" } }
+                        for ((name, list) in groups) {
+                            item(key = "h-$name") {
+                                Text(NoticeCourse.short(name), style = t.body2Medium, color = c.foregroundNeutralSecondary,
+                                    modifier = Modifier.padding(start = 8.dp, top = 8.dp).semantics { heading() })
+                            }
+                            items(list, key = { it.ids.joinToString() }) { r -> ScoreCard(r, onDelete = { deleting = r }, onEdit = { editing = r }, pending = pendingOf(r), onResolve = onResolve) }
                         }
-                        items(list, key = { it.ids.joinToString() }) { r -> ScoreCard(r, onDelete = { deleting = r }, onEdit = { editing = r }) }
+                        val orphan = pending.filter { p -> rows.none { r -> r.ids.any { it.removePrefix("xlsx:").startsWith(p.key + ":") } } }
+                        if (orphan.isNotEmpty()) item(key = "pending-all") { PendingList(orphan, onResolve) }
+                    } else {
+                        val list = ScoreSummary.rowsOf(rows, course)
+                        val coursePending = pending.filter { "id:${it.source.courseId}" == course }
+                        item(key = "summary-$course") { SummaryCard(ScoreSummary.of(list, coursePending.size), coursePending, onResolve) }
+                        items(list, key = { it.ids.joinToString() }) { r -> ScoreCard(r, onDelete = { deleting = r }, onEdit = { editing = r }, pending = pendingOf(r), onResolve = onResolve) }
                     }
                     if (hiddenCount > 0) item(key = "hidden") {
                         Text("숨긴 과목의 통계 ${hiddenCount}개는 빼고 보여요", style = t.caption1Regular, color = c.foregroundNeutralTertiary,
@@ -214,7 +309,7 @@ private object NoticeCourse {
 }
 
 @Composable
-private fun ScoreCard(r: ScoreRow, onDelete: () -> Unit, onEdit: () -> Unit) {
+private fun ScoreCard(r: ScoreRow, onDelete: () -> Unit, onEdit: () -> Unit, pending: GradeFilePending? = null, onResolve: (GradeFilePending) -> Unit = {}) {
     val c = DesignSystemTheme.colors
     val t = DesignSystemTheme.typography
     val e = r.entry
@@ -254,6 +349,12 @@ private fun ScoreCard(r: ScoreRow, onDelete: () -> Unit, onEdit: () -> Unit) {
             if (r.entry.source != ScoreSource.ETL) {
                 val label = if (e.myScore == null) "내 점수 넣기" else "내 점수 고치기"
                 WantedTextButton(text = label, onClick = onEdit, modifier = Modifier.semantics { contentDescription = "${e.title} $label" })
+            }
+            if (pending != null && e.myScore == null) {
+                Spacer(Modifier.height(6.dp))
+                Text("내 점수를 못 찾았어요", style = t.body2Medium, color = c.foregroundNeutralPrimary)
+                WantedTextButton(text = "학번으로 찾기", onClick = { onResolve(pending) },
+                    modifier = Modifier.semantics { contentDescription = "${e.title} 성적 파일에서 내 점수 찾기" })
             }
             when (pos?.kind) {
                 ScorePosition.Kind.EXACT -> Note("성적 파일의 학생별 점수로 센 등수예요(파일은 읽고 바로 지웠어요).")
@@ -334,4 +435,141 @@ private fun ScoreBar(b: ScoreStats.Bar, track: Color, box: Color, mean: Color, m
         b.mean?.let { drawLine(mean, Offset(x(it), y - 9.dp.toPx()), Offset(x(it), y + 9.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round) }
         b.my?.let { drawCircle(mine, radius = 6.dp.toPx(), center = Offset(x(it), y)) }
     }
+}
+
+
+/** 과목 칩: "전체" + 통계가 있는 과목(숨긴 과목 제외). 하나만 고르는 칩이라 접근성에 선택 상태를 알린다. */
+@Composable
+private fun CourseChips(courses: List<ScoreSummary.Course>, selected: String, onSelect: (String) -> Unit) {
+    if (courses.size < 2) return
+    LazyRow(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
+        val all = listOf(ScoreSummary.Course(ScoreSummary.ALL, "전체")) + courses
+        items(all, key = { it.key }) { co ->
+            val on = co.key == selected
+            WantedChip(text = if (co.key == ScoreSummary.ALL) co.name else NoticeCourse.short(co.name), isActive = on,
+                onClick = { if (!on) onSelect(co.key) },
+                modifier = Modifier.semantics {
+                    role = Role.RadioButton
+                    this.selected = on
+                    stateDescription = if (on) "선택됨" else "선택 안 됨"
+                })
+        }
+    }
+}
+
+/** eTL이 학번을 주지 않아 성적 파일에서 내 행을 못 찾을 때만 보이는 한 줄. */
+@Composable
+private fun StudentIdLine(onSave: (String) -> Unit) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    var id by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
+        .background(c.surfaceNeutralSecondary).padding(12.dp)) {
+        Text("학번을 넣으면 성적 파일에서 내 점수를 찾아요", style = t.body2Medium, color = c.foregroundNeutralPrimary)
+        Text("이 폰에만 저장되고 eTL 연결을 해제하면 지워져요.", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WantedTextField(text = id, placeholder = "학번(예: 2023-12345)", background = c.backgroundNeutralPrimary,
+                onValueChange = { id = it.filter { ch -> ch.isDigit() || ch == '-' }.take(14) }, modifier = Modifier.weight(1f))
+            WantedTextButton(text = "저장", onClick = { if (id.count(Char::isDigit) >= 4) onSave(id) })
+        }
+    }
+}
+
+/** 과목을 골랐을 때 맨 위 요약: 항목 수, 평균 대비, 위치 추이, 내 점수 확인할 성적 파일. 모르는 칸은 뺀다. */
+@Composable
+private fun SummaryCard(s: ScoreSummary.Summary, pending: List<GradeFilePending>, onResolve: (GradeFilePending) -> Unit) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surfaceNeutralSecondary).padding(16.dp)) {
+        Text("요약 · 항목 ${s.count}개", style = t.body1Bold, color = c.foregroundNeutralPrimary, modifier = Modifier.semantics { heading() })
+        if (s.diffs.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text("평균 대비", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+            Text(s.diffs.joinToString(" · ") { "${it.title} ${it.label}" }, style = t.body2Regular, color = c.foregroundNeutralPrimary)
+        }
+        if (s.trend.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text("위치 추이", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+            Text(s.trend.joinToString(" → ") { "${it.title} ${it.label}" }, style = t.body2Regular, color = c.foregroundNeutralPrimary)
+            if (s.trend.any { !it.exact }) Text("‘약’이 붙은 값은 분포로 어림한 범위예요.", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+        }
+        if (pending.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            PendingList(pending, onResolve, inCard = true)
+        }
+    }
+}
+
+@Composable
+private fun PendingList(pending: List<GradeFilePending>, onResolve: (GradeFilePending) -> Unit, inCard: Boolean = false) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    val mod = if (inCard) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surfaceNeutralSecondary).padding(16.dp)
+    Column(mod) {
+        Text("내 점수 확인할 성적 파일 ${pending.size}개", style = t.caption1Regular, color = c.foregroundNeutralTertiary)
+        for (p in pending) {
+            Text("${if (inCard) "" else NoticeCourse.short(p.source.courseName) + " · "}${p.file.name}", style = t.body2Medium, color = c.foregroundBrandPrimary,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onResolve(p) }.padding(vertical = 6.dp)
+                    .semantics { contentDescription = "${p.file.name}에서 내 점수 확인하기" })
+        }
+    }
+}
+
+/** 성적 파일에서 내 점수 찾기: 학번(+이름) → 다시 받아 맞춰 보기. 후보가 여럿이면 식별 칸(가려진 학번·이름)만 보여 고르게 한다. */
+@Composable
+private fun GradeResolveDialog(p: GradeFilePending, state: ResolveState, savedId: String,
+                               onFind: (String?, String?) -> Unit, onChoose: (GradeSheet.Candidate) -> Unit,
+                               onNone: () -> Unit, onDismiss: () -> Unit) {
+    val c = DesignSystemTheme.colors
+    val t = DesignSystemTheme.typography
+    var id by remember(p.key) { mutableStateOf(savedId) }
+    var name by remember(p.key) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.backgroundNeutralPrimary,
+        title = { Text("내 점수 찾기", style = t.headline2Bold, color = c.foregroundNeutralPrimary) },
+        text = {
+            Column {
+                Text("${NoticeCourse.short(p.source.courseName)} · ${p.file.name}", style = t.body2Medium, color = c.foregroundNeutralPrimary)
+                Spacer(Modifier.height(4.dp))
+                when (state) {
+                    is ResolveState.Choose -> {
+                        Text("비슷한 행이 여러 개예요. 내 행을 골라 주세요. 다른 학생의 점수는 보이지 않아요.", style = t.body2Regular, color = c.foregroundNeutralSecondary)
+                        for (cand in state.candidates) {
+                            Text(cand.display, style = t.body1Medium, color = c.foregroundBrandPrimary,
+                                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onChoose(cand) }.padding(vertical = 8.dp))
+                        }
+                    }
+                    else -> {
+                        Text("학번을 넣으면 파일을 다시 받아 내 행을 찾아요. 학번은 이 폰에만 저장돼 다음 파일부터 자동으로 써요.",
+                            style = t.body2Regular, color = c.foregroundNeutralSecondary)
+                        Spacer(Modifier.height(8.dp))
+                        WantedTextField(text = id, placeholder = "학번", background = c.surfaceNeutralSecondary,
+                            onValueChange = { id = it.filter { ch -> ch.isDigit() || ch == '-' }.take(14) }, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        WantedTextField(text = name, placeholder = "이름(선택)", background = c.surfaceNeutralSecondary,
+                            onValueChange = { name = it.take(20) }, modifier = Modifier.fillMaxWidth())
+                        if (state is ResolveState.Message) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(state.text, style = t.caption1Regular, color = c.foregroundNegativePrimary)
+                        }
+                        if (state is ResolveState.Working) {
+                            Spacer(Modifier.height(8.dp))
+                            WantedCircularProgressIndicator(modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                WantedTextButton(text = "이 파일에 내 점수 없음", onClick = onNone)
+            }
+        },
+        confirmButton = {
+            if (state !is ResolveState.Choose) WantedTextButton(text = "찾기", onClick = {
+                if (state !is ResolveState.Working && (id.count(Char::isDigit) >= 4 || name.isNotBlank())) onFind(id.takeIf { it.isNotBlank() }, name.takeIf { it.isNotBlank() })
+            })
+        },
+        dismissButton = { WantedTextButton(text = "닫기", onClick = onDismiss) },
+    )
 }
