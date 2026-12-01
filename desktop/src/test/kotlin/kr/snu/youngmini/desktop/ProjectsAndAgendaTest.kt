@@ -4,17 +4,56 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.IOException
 import java.nio.file.Files
 
 class ProjectsAndAgendaTest {
     @Test fun windowsUpdatesHaveOneDurableNoticePerVersionAndCannotPointOutsideTheirRelease() {
-        val root=Files.createTempDirectory("youngmini-update-notices").toFile()
-        fun url(v:String)="https://github.com/manig235/ETLAssistant/releases/download/windows-v$v/youngmin-windows-x64-v$v.zip"
+        val root = Files.createTempDirectory("youngmini-update-notices").toFile()
+        val releases = "https://github.com/manig235/ETLAssistant/releases/download"
+        val zip = "$releases/windows-v0.5.2/youngmin-windows-x64-v0.5.2.zip"
+        val installer = "$releases/windows-v0.5.3/youngmin-windows-x64-setup-v0.5.3.exe"
         try {
-            var agenda=Agenda(root);agenda.windowsUpdate("0.5.2",url("0.5.2"));agenda.windowsUpdate("0.5.2",url("0.5.2"));assertEquals(1,agenda.snapshot().getJSONArray("notices").length())
-            agenda=Agenda(root);agenda.windowsUpdate("0.5.3",url("0.5.3"));agenda.windowsUpdate("0.5.2",url("0.5.2"));assertEquals(2,agenda.snapshot().getJSONArray("notices").length());assertEquals("0.5.2",agenda.snapshot().getJSONArray("notices").getJSONObject(0).getString("updateVersion"))
-            assertThrows(Exception::class.java){agenda.windowsUpdate("0.5.4","https://example.com/file.zip")};assertThrows(Exception::class.java){agenda.windowsUpdate("../bad",url("../bad"))}
-        }finally{root.deleteRecursively()}
+            val agenda = Agenda(root)
+            agenda.windowsUpdate("0.5.2", zip)
+            agenda.windowsUpdate("0.5.3", installer)
+            val restarted = Agenda(root)
+            restarted.windowsUpdate("0.5.2", zip)
+            restarted.windowsUpdate("0.5.3", "$releases/windows-v0.5.3/youngmin-windows-x64-v0.5.3.zip")
+
+            val notices = restarted.snapshot().getJSONArray("notices")
+            assertEquals(2, notices.length())
+            assertEquals(zip, notices.getJSONObject(0).getString("url"))
+            assertEquals(installer, notices.getJSONObject(1).getString("url"))
+            assertEquals("0.5.3", notices.getJSONObject(1).getString("updateVersion"))
+
+            for (url in listOf(installer.replace("github.com", "example.com"), installer.replace("windows-v0.5.3", "windows-v0.5.4"), "$installer?download=1")) {
+                assertThrows(IllegalArgumentException::class.java) { restarted.windowsUpdate("0.5.3", url) }
+            }
+            assertThrows(IllegalArgumentException::class.java) { restarted.windowsUpdate("../bad", zip) }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun windowsUpdateCanRetryAfterSavingItsNoticeFails() {
+        val root = Files.createTempDirectory("youngmini-update-retry").toFile()
+        try {
+            val agenda = Agenda(root)
+            val url = "https://github.com/manig235/ETLAssistant/releases/download/windows-v0.5.2/youngmin-windows-x64-v0.5.2.zip"
+            val blockedPath = root.resolve("agenda.json")
+            assertTrue(blockedPath.mkdir())
+            val marker = blockedPath.resolve("marker").apply { writeText("blocked") }
+
+            assertThrows(IOException::class.java) { agenda.windowsUpdate("0.5.2", url) }
+            assertEquals(0, agenda.snapshot().getJSONArray("notices").length())
+            assertFalse(agenda.snapshot().has("notifiedWindowsVersion"))
+            assertTrue(marker.delete())
+            assertTrue(blockedPath.delete())
+
+            agenda.windowsUpdate("0.5.2", url)
+            val notices = Agenda(root).snapshot().getJSONArray("notices")
+            assertEquals(1, notices.length())
+            assertEquals("0.5.2", notices.getJSONObject(0).getString("updateVersion"))
+        } finally { root.deleteRecursively() }
     }
     @Test fun homeAnnouncementsExistOnSilentBaselineAndReadStateSurvivesFailuresAndRestart() {
         val root=Files.createTempDirectory("youngmini-home-announcements").toFile();val now=1800000000000L

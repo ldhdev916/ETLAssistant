@@ -47,10 +47,20 @@ const trusted = event => [main?.webContents,pet?.webContents].includes(event.sen
 const prints=new Map(), previewRequests=new Map(), attempted=new Set();let printQueue=Promise.resolve();
 const restart=require('./lifecycle.cjs').createRestarter({app,getBackend:()=>backend,beforeStop:async()=>{quitting=true;await etlLoginFlow?.cancel();for(const done of etlConnections.values())done(false);etlConnections.clear();}});
 const send=command=>{if(backend?.stdin.writable)backend.stdin.write(JSON.stringify(command)+'\n');};
-const sentUpdates=new Set();
 const updateManager=require('./updates.cjs').createUpdater({file:path.join(data,'windows-updates.json'),current:app.getVersion(),fetcher:(...args)=>require('electron').session.fromPartition('youngmini-public-updates').fetch(...args),onChange:()=>publishShell(),onAvailable:()=>notifyUpdate()});
-function notifyUpdate(){const update=updateManager.snapshot().available;if(!state.ready||state.school?.settings?.updates===false||!update||sentUpdates.has(update.version)||!backend?.stdin.writable)return;sentUpdates.add(update.version);send({action:'windowsUpdate',version:update.version,url:update.url});}
-function checkUpdates(){if(state.ready&&state.school?.settings?.updates!==false){notifyUpdate();void updateManager.check();}}
+function updatesEnabled() {return state.ready && state.school?.settings?.updates !== false;}
+function notifyUpdate() {
+  const {available}=updateManager.snapshot();
+  if (!updatesEnabled() || !available || !backend?.stdin.writable) return;
+  const {notifiedWindowsVersion,notifiedWindowsVersions}=state.agenda;
+  if (notifiedWindowsVersion===available.version || notifiedWindowsVersions?.includes(available.version)) return;
+  send({action:'windowsUpdate',version:available.version,url:available.url});
+}
+function checkUpdates() {
+  if (!updatesEnabled()) return;
+  notifyUpdate();
+  void updateManager.check();
+}
 
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -123,7 +133,7 @@ function setPetMotion(value) {
 async function startEtlLogin() {
   if(etlLoginBusy){if(etlLoginFlow&&!etlLoginFlow.window.isDestroyed())etlLoginFlow.window.focus();return;}
   if(!backend?.stdin.writable||state.etlBusy||state.sessions.some(s=>s.phase==='running'))return;
-  etlLoginBusy=true;etlLoginError=null,openUpdatePulse=0;publishShell();
+  etlLoginBusy=true;etlLoginError=null;publishShell();
   try {
     etlLoginFlow=await beginEtlLogin({BrowserWindow,session:require('electron').session,parent:main,name:settings.displayName,
       canConnect:()=>!!backend?.stdin.writable&&!state.etlBusy&&!state.sessions.some(s=>s.phase==='running'),
@@ -152,7 +162,13 @@ function startBackend() {
     while ((end=pending.indexOf('\n'))>=0) {
       const line=pending.slice(0,end); pending=pending.slice(end+1);
       let message; try {message=JSON.parse(line);} catch {continue;}
-      if (message.type==='state') {state=message.state; publish('state',state); deliverNotices(); checkUpdates();}
+      if (message.type==='state') {
+        const updatesWereEnabled=updatesEnabled();
+        state=message.state;
+        publish('state',state);
+        deliverNotices();
+        if (!updatesWereEnabled && updatesEnabled()) checkUpdates();
+      }
       else if(message.type==='etlConnectionResult'){const done=etlConnections.get(message.requestId);if(done){etlConnections.delete(message.requestId);done(message.success===true);}}
       else if(message.type==='renderPdf') {printQueue=printQueue.then(()=>renderPdf(message)).catch(()=>{});}
       else if(message.type==='artifactPreview'){const request=previewRequests.get(message.requestId);if(request){previewRequests.delete(message.requestId);try{const file=fs.realpathSync(message.path),root=fs.realpathSync(path.join(data,'workspace/generated'));if(!isInside(root,file)||path.extname(file).toLowerCase()!=='.pdf'||fs.statSync(file).size>50*1024*1024)throw Error();request.resolve({kind:'pdf',bytes:new Uint8Array(fs.readFileSync(file)),mime:'application/pdf'});}catch{request.resolve({kind:'text',text:'원본 미리보기를 열지 못했어요. 외부 앱으로 열어 주세요.'});}}}
