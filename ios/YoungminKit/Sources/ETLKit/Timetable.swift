@@ -744,15 +744,26 @@ public enum CatalogClient {
         req.setValue(SUGANG + SEARCH_PATH, forHTTPHeaderField: "Referer")
         if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
         req.httpBody = Data(body.utf8)
-        let (bytes, resp) = try await session.bytes(for: req)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if !(200...299).contains(code) { throw CatalogError("수강편람 응답 오류(\(code))") }
-        let data = try await readResponse(bytes)
+        let data: Data
+        do {
+            data = try await receive(req)
+        } catch let e as URLError where e.code == .networkConnectionLost {
+            // 서버가 닫은 keep-alive 연결이나 앱이 멈췄다 돌아온 요청. URLSession은 POST를 다시 보내지 않지만(Android OkHttp는 보낸다) 읽기만 하는 조회라 한 번 더 보낸다.
+            data = try await receive(req)
+        }
         do {
             return try JSONObject(String(decoding: data, as: UTF8.self))
         } catch {
             throw CatalogError("수강편람 응답을 해석할 수 없어요")
         }
+    }
+
+    /// 상태 코드를 확인하고 본문(1MB까지)을 읽는다.
+    private static func receive(_ req: URLRequest) async throws -> Data {
+        let (bytes, resp) = try await session.bytes(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200...299).contains(code) { throw CatalogError("수강편람 응답 오류(\(code))") }
+        return try await readResponse(bytes)
     }
 }
 
@@ -873,6 +884,8 @@ public enum Timetable {
         let refs = list.map { TimetableLogic.catalogRef($0.str("syllabus_body")) }
         let asked = refs.indices.filter { refs[$0] != nil }
         let answers = await CatalogClient.fetch(asked.map { refs[$0]! })
+        // 화면이 사라져 취소된 조회(.task)는 모든 과목이 "수강편람 연결 실패"(URLError -999)가 된다. 하루 캐시로 남기지 않는다.
+        try Task.checkCancellation()
         var courses: [TimetableLogic.CourseMeetings] = []
         var errors: [String] = []
         for (i, c) in list.enumerated() {
