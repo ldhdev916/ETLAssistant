@@ -536,7 +536,7 @@ public enum TimetableLogic {
     public static func fromJson(_ s: String?) -> Weekly? {
         guard let s, let o = try? JSONObject(s) else { return nil }
         let version = o.optInt("version")
-        guard (1...2).contains(version) else { return nil }
+        guard (1...3).contains(version) else { return nil }
         let errs = o.optJSONArray("errors")
         let cs = o.optJSONArray("courses")
         let courses = (0..<(cs?.length() ?? 0)).compactMap { i -> CourseMeetings? in
