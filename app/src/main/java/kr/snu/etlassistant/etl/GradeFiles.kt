@@ -61,6 +61,13 @@ object GradeFiles {
         }
     }
 
+    /**
+     * 같은 파일을 다시 받아도 결과가 같은 실패인가(처리 표시를 해 다시 받지 않는다). 너무 큼(파일 정보의 크기)과
+     * 성적 파일로 읽을 수 없음(xlsx·csv가 아님, 암호 걸린 파일, 엑셀 해석 실패)만. 연결·시간 초과·HTTP 오류·잠금·권한·
+     * 찾지 못함 등은 나중에 달라질 수 있어 다음 확인 때 다시 시도한다. 파일이 바뀌면 [processedKey]가 달라져 다시 읽는다.
+     */
+    fun permanentFailure(e: Throwable): Boolean = e is EtlException && e.kind in setOf("too-big", "format")
+
     /** 같은 파일 판정 키(내용이 바뀌면 다시 처리). */
     fun processedKey(src: GradeFileSource, f: GradeFileRef) = "${src.courseId}:${src.tag}:${f.fileId}:${f.updatedAt ?: f.size ?: 0}"
 

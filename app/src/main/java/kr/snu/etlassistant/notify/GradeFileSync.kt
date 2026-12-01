@@ -136,8 +136,11 @@ object GradeFileSync {
         for ((src, f) in todo) {
             val o = try { run(context, client, board, src, f, me, assignments, now.toEpochMilli()) }
             catch (e: EtlAuthException) { throw e }
-            catch (_: EtlException) { null } // 연결 실패·너무 큼: 처리 표시를 하지 않아 다음 확인 때 다시 시도
-            catch (_: Exception) { null } ?: continue
+            catch (e: Exception) {
+                // 다시 받아도 같은 실패(너무 큼·형식)만 처리 표시를 한다. 연결 실패 등은 다음 확인 때 다시 시도.
+                if (GradeFiles.permanentFailure(e)) store.markProcessed(GradeFiles.processedKey(src, f))
+                null
+            } ?: continue
             store.markProcessed(GradeFiles.processedKey(src, f))
             out += o.saved
             val r = o.result ?: continue
@@ -184,7 +187,8 @@ object GradeFileSync {
                 meta.optString("display_name").ifBlank { f.name }
             }
             return when {
-                XlsxText.hasWorkbook(tmp) -> GradeSheet.fromXlsx(XlsxText.sheets(tmp))
+                // 받은 내용 그대로를 읽다 난 실패라 다시 받아도 같다(메시지는 그대로, 종류만 "format").
+                XlsxText.hasWorkbook(tmp) -> GradeSheet.fromXlsx(try { XlsxText.sheets(tmp) } catch (e: EtlException) { throw EtlException(e.message ?: "엑셀 문서를 읽지 못했어요", "format") })
                 name.endsWith(".csv", true) || f.name.endsWith(".csv", true) -> listOf(GradeSheet.csv(tmp.readBytes(), name))
                 else -> throw EtlException("성적 파일 형식이 아니에요", "format")
             }

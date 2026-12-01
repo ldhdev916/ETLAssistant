@@ -1,7 +1,6 @@
 package kr.snu.etlassistant.meal
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -124,8 +123,9 @@ object MealRefresh {
 class MealRefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         if (!MealSettingsStore(applicationContext).load().active) return Result.success()
-        val r = MealRefresh.refresh(applicationContext)
-        return if (r.failed > 0 && r.fetched == 0 && runAttemptCount < 2) Result.retry() else Result.success()
+        // 실패해도 다시 시도하지 않는다: 실패한 날짜는 30분 동안 받지 않으므로([MealPlan.needsFetch]) 30초·1분 뒤 재시도는 아무것도 받지 않는다.
+        MealRefresh.refresh(applicationContext)
+        return Result.success()
     }
 }
 
@@ -143,7 +143,6 @@ object MealScheduler {
         if (MealSettingsStore(app).load().active) {
             val req = PeriodicWorkRequestBuilder<MealRefreshWorker>(6, TimeUnit.HOURS, 1, TimeUnit.HOURS)
                 .setConstraints(Constraints.NONE)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
                 .build()
             wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req)
         } else {

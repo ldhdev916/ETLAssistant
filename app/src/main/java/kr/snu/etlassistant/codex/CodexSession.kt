@@ -117,6 +117,7 @@ object AppSettings {
  * Codex 세션(code-mode host + app-server + eTL MCP 서버)을 들고 있는 싱글턴.
  *
  * - **채팅 화면이 열려 있을 때만** 돌린다. 화면이 모두 사라지면 그 자리에서 멈춘다(턴이나 로그인 중이면 그것이 끝날 때 멈춘다).
+ *   채팅 화면이 홈만 보이는 동안에는 켜지 않고 대화를 열 때 켠다(2026-12-01). 한 번 켜면 홈으로 돌아가도 멈추지 않는다.
  * - 답변(턴)은 대화마다 따로 돈다(2026-11-27, [TurnRegistry]). 대화 A가 답하는 동안 다른 대화를 열거나 새 대화에서 보낼 수 있고
  *   동시에 도는 답변 수에 제한이 없다. Codex 알림은 `threadId`로, eTL 도구가 알리는 일은 MCP `_meta.threadId`로 그 대화에 붙인다.
  *   화면이 모두 사라지면 **모든** 답변이 끝난 뒤 멈춘다.
@@ -275,9 +276,12 @@ object CodexSession {
             if (!IdleStop.shouldTeardown(isIdle(), isStopped())) return@execute
             teardown()
             setState(SessionState.STOPPED)
-            if (listeners.isNotEmpty()) main.post { ensureStarted() }
+            main.post { if (screenNeedsCodex()) ensureStarted() }
         }
     }
+
+    /** 붙은 화면 중 Codex가 필요한 것이 있는가(홈만 보는 채팅 화면은 아님, [IdleStop.needsCodex]). attach·detach와 같은 메인 스레드에서 본다. */
+    private fun screenNeedsCodex() = IdleStop.needsCodex(listeners.size, chatScreens.size, homeShown)
 
     fun init(context: Context) {
         app = context.applicationContext
@@ -330,7 +334,7 @@ object CodexSession {
 
     /**
      * 채팅 화면이 대화가 아니라 홈을 보이고 있다(2026-11-30). 그러면 지금 대화의 답변이 끝나도 보는 중이 아니므로 아래 막대로 알린다.
-     * 화면은 그대로 붙어 있으므로 답변·로그인·쓰기 확인은 멈추지 않는다.
+     * 화면은 그대로 붙어 있으므로 답변·로그인·쓰기 확인은 멈추지 않는다. 홈만 보이면 [restart]가 Codex를 다시 띄우지 않는다.
      */
     @Volatile var homeShown: Boolean = false
 
@@ -409,12 +413,16 @@ object CodexSession {
         }
     }
 
-    /** 설정(토큰, 인증 방식)이 바뀌었을 때 새 설정으로 다시 시작한다. */
+    /**
+     * 설정(토큰, 인증 방식)이 바뀌었을 때 새 설정으로 다시 시작한다. Codex가 필요한 화면이 없으면(홈만 보는 중 포함) 멈춘 채로 두고
+     * ([IdleStop.startAfterRestart]), 다음에 붙는 화면이나 대화를 여는 채팅 화면의 [ensureStarted]가 새 설정으로 띄운다.
+     * attach·detach와 같은 메인 스레드에서 본다.
+     */
     fun restart() {
         control.execute {
             teardown()
             state = SessionState.STOPPED
-            main.post { ensureStarted() }
+            main.post { if (IdleStop.startAfterRestart(screenNeedsCodex())) ensureStarted() }
         }
     }
 

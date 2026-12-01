@@ -42,6 +42,18 @@ class ChatLogicTest {
         assertNull(ChatLogic.banner(true, SessionState.READY, null, true))
     }
 
+    // ---- 켜지는 동안 누른 보내기(2026-12-01) ----
+
+    @Test fun queuedSendWaitsThenSendsOnlyInThatChat() {
+        assertEquals(QueuedSend.WAIT, ChatLogic.queuedSend(SessionState.STARTING, sameChat = true, home = false))
+        assertEquals(QueuedSend.WAIT, ChatLogic.queuedSend(SessionState.STARTING, sameChat = false, home = true))
+        assertEquals(QueuedSend.SEND, ChatLogic.queuedSend(SessionState.READY, sameChat = true, home = false))
+        assertEquals(QueuedSend.DROP, ChatLogic.queuedSend(SessionState.READY, sameChat = false, home = false))
+        assertEquals(QueuedSend.DROP, ChatLogic.queuedSend(SessionState.READY, sameChat = true, home = true))
+        assertEquals(QueuedSend.DROP, ChatLogic.queuedSend(SessionState.FAILED, sameChat = true, home = false))
+        assertEquals(QueuedSend.DROP, ChatLogic.queuedSend(SessionState.STOPPED, sameChat = true, home = false))
+    }
+
     // ---- 전송 버튼 ----
 
     @Test fun sendModes() {

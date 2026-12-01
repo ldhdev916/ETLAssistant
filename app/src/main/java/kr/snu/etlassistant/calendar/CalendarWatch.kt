@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
  * - 앱이 꺼져 있어도: WorkManager 일회성 작업 + 콘텐츠 URI 트리거(`Events.CONTENT_URI`, 5초 모아서, 최대 60초). 돌고 나면 다시 건다.
  * - 앱이 떠 있는 동안: [ContentObserver](5초 모아서).
  * - 내 일정 화면을 열 때: 화면이 직접 맞춘다.
- * "영민이 일정을 캘린더에 넣기"+"캘린더에서 고친 것 가져오기"나 "내 캘린더 일정 보기"가 켜져 있을 때만 건다.
+ * 관찰자는 "영민이 일정을 캘린더에 넣기"+"캘린더에서 고친 것 가져오기"나 "내 캘린더 일정 보기"가 켜져 있을 때만, 작업은 그중 넣기도 켜져 있을 때만 건다.
  * 앱이 쓴 변경도 트리거를 부르지만, 맞추기는 내용 해시와 다시 읽은 모양을 비교하므로 바뀐 것이 없으면 아무것도 쓰지 않는다(되풀이되지 않는다).
  */
 object CalendarWatch {
@@ -35,17 +35,18 @@ object CalendarWatch {
         return ((e.enabled && e.pullBack) || r.showEnabled) && CalendarReader.canRead(context)
     }
 
+    /**
+     * 앱이 꺼져 있을 때 도는 작업은 내보내기가 켜져 있을 때만 쓸모 있다. 꺼져 있으면 맞출 것이 없고([CalendarExport.syncIfEnabled]가 바로 돌아옴),
+     * 화면에 알리는 일은 떠 있는 프로세스의 관찰자가 한다. "내 캘린더 일정 보기"만 켠 사용자의 캘린더가 바뀔 때마다 프로세스를 띄우지 않는다.
+     */
+    internal fun workNeeded(context: Context): Boolean = needed(context) && CalendarExport.settings(context).enabled
+
     /** 앱 시작·설정 변경 때 부른다: 필요하면 작업을 걸고 관찰자를 등록, 아니면 둘 다 끈다. */
     fun apply(context: Context) {
         val app = context.applicationContext
         runCatching {
-            if (needed(app)) {
-                enqueue(app, ExistingWorkPolicy.KEEP)
-                register(app)
-            } else {
-                WorkManager.getInstance(app).cancelUniqueWork(WORK)
-                unregister(app)
-            }
+            if (workNeeded(app)) enqueue(app, ExistingWorkPolicy.KEEP) else WorkManager.getInstance(app).cancelUniqueWork(WORK)
+            if (needed(app)) register(app) else unregister(app)
         }
     }
 
@@ -96,7 +97,7 @@ class CalendarChangeWorker(context: Context, params: WorkerParameters) : Worker(
         val app = applicationContext
         runCatching { CalendarWatch.onChange(app) }
         // 지금 돌고 있는 작업 뒤에 이어 건다(REPLACE는 지금 작업을 취소한다).
-        if (CalendarWatch.needed(app)) runCatching { CalendarWatch.enqueue(app, ExistingWorkPolicy.APPEND_OR_REPLACE) }
+        if (CalendarWatch.workNeeded(app)) runCatching { CalendarWatch.enqueue(app, ExistingWorkPolicy.APPEND_OR_REPLACE) }
         return Result.success()
     }
 }

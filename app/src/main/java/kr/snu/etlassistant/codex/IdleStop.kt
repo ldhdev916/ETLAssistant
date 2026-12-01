@@ -18,4 +18,17 @@ internal object IdleStop {
      * 정리가 대화 목록을 비운 뒤 다시 불려도(답하던 대화가 없었으면) 멈춤을 또 요청하지 않는다.
      */
     fun stopAfterTurnsChanged(anyRunning: Boolean, wasRunning: Boolean): Boolean = !anyRunning && wasRunning
+
+    /**
+     * `restart`가 정리한 뒤 다시 띄울지. Codex가 필요한 화면([needsCodex])이 붙어 있을 때만(정리가 답변·로그인도 끝내므로 화면만 본다).
+     * 화면 없이 띄우면 다음에 화면이 붙었다 떨어질 때까지 아무도 멈추지 않는다(설정에서 토큰 확인 중 홈으로 나간 경우 등).
+     */
+    fun startAfterRestart(hasScreen: Boolean): Boolean = hasScreen
+
+    /**
+     * 붙은 화면 중 Codex가 필요한 것이 있는가(2026-12-01). 채팅 화면이 홈만 보이고 있으면 필요 없다(대화를 열 때 켠다).
+     * 설정·첫 실행 안내처럼 채팅 화면이 아닌 화면은 늘 필요하다. [screens]는 붙은 화면 수, [chatScreens]는 그중 채팅 화면 수.
+     */
+    fun needsCodex(screens: Int, chatScreens: Int, homeShown: Boolean): Boolean =
+        screens > chatScreens || (chatScreens > 0 && !homeShown)
 }

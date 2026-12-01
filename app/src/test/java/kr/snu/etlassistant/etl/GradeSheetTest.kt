@@ -156,6 +156,17 @@ class GradeSheetTest {
         assertEquals("9명 중 5등 · 상위 56%", ScoreStats.position(back.stats, 5.0)!!.label)
     }
 
+    @Test fun onlyRepeatableFailuresAreRetried() {
+        assertTrue(GradeFiles.permanentFailure(EtlException("성적 파일이 너무 커요", "too-big")))
+        assertTrue(GradeFiles.permanentFailure(EtlException("성적 파일 형식이 아니에요", "format")))
+        // 연결·시간 초과·HTTP·권한·잠금·찾지 못함(종류 없음)·인증·그 밖의 예외는 다음 확인 때 다시 시도한다.
+        for (kind in listOf("network", "timeout", "http-404", "http-429", "http-503", "forbidden", "error", "parse", "board-launch")) {
+            assertFalse(kind, GradeFiles.permanentFailure(EtlException("실패", kind)))
+        }
+        assertFalse(GradeFiles.permanentFailure(EtlAuthException("토큰")))
+        assertFalse(GradeFiles.permanentFailure(java.io.IOException("디스크")))
+    }
+
     private fun writeXlsx(f: File, rows: List<List<Pair<String, String>>>) {
         val strings = rows.flatten().map { it.second }.filter { it.toDoubleOrNull() == null }.distinct()
         fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;")

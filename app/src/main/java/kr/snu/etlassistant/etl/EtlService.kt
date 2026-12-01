@@ -71,6 +71,9 @@ object CodexConfig {
             // eTL 비서에는 필요 없고, 신뢰할 수 없는 eTL 본문이 그 도구를 건드릴 위험만 키우므로 끈다.
             appendLine("[features]")
             appendLine("apps = false")
+            // plugin을 쓰지 않는다. 켜 두면 시작할 때마다 curated plugin 동기화로 api.github.com·github.com을 조회하고 codex-home에 plugin 사본을 쌓는다.
+            // 끄면 plugin의 스킬·MCP·hooks만 빠진다(앱은 쓰지 않음, config의 [mcp_servers.etl]은 그대로).
+            appendLine("plugins = false")
             // 학습 비서는 파일 읽기를 경로 검증하는 eTL 도구로 처리한다. 셸로 인증 파일·환경변수를 읽지 못하게 한다.
             appendLine("shell_tool = false")
             appendLine("unified_exec = false")

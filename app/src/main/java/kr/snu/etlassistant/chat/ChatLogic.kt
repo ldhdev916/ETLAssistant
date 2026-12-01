@@ -23,6 +23,9 @@ sealed class NotifyProblem {
 /** 전송 버튼의 모습: 보내기 / 답변 중단 / 비활성. */
 enum class SendMode { SEND, STOP, DISABLED }
 
+/** 비서가 켜지는 동안 누른 보내기를 지금 어떻게 할지([ChatLogic.queuedSend]). */
+enum class QueuedSend { WAIT, SEND, DROP }
+
 /** 마크다운 한 구간을 화면에서 어떻게 그릴지(글꼴 굵기, 고정폭, 배경, 크기 배율, 링크 주소). 안드로이드·Compose에 의존하지 않는다. */
 data class MdStyle(
     val start: Int,
@@ -100,6 +103,16 @@ object ChatLogic {
         importing -> SendMode.DISABLED
         input.isBlank() && !hasAttachments -> SendMode.DISABLED
         else -> SendMode.SEND
+    }
+
+    /**
+     * 비서가 켜지는 동안 누른 보내기(2026-12-01: 홈에서는 비서를 켜지 않으므로 대화를 열자마자 보내면 켜지는 중이다).
+     * 아직 켜지는 중이면 기다리고, 준비됐고 그 대화를 보고 있으면 보내고, 그 밖(시작 실패·멈춤, 다른 대화나 홈으로 감)은 버린다(입력창 글은 남는다).
+     */
+    fun queuedSend(state: SessionState, sameChat: Boolean, home: Boolean): QueuedSend = when {
+        state == SessionState.STARTING -> QueuedSend.WAIT
+        state == SessionState.READY && sameChat && !home -> QueuedSend.SEND
+        else -> QueuedSend.DROP
     }
 
     /**

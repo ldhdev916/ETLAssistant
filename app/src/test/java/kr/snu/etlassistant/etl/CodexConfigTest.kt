@@ -17,6 +17,8 @@ class CodexConfigTest {
         assertTrue(table(t, "feedback").contains("enabled = false"))
         assertTrue(table(t, "otel").contains("metrics_exporter = \"none\""))
         assertTrue(table(t, "features").contains("apps = false"))
+        // 시작할 때마다 api.github.com을 조회하는 curated plugin 동기화를 끈다.
+        assertTrue(table(t, "features").contains("plugins = false"))
     }
 
     @Test fun mcpOnlyWithPort() {

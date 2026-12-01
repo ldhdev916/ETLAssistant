@@ -283,8 +283,10 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         vm.syncFromSession()
         vm.bump()
         vm.scrollToBottom()
+        // 홈만 보는 동안에는 비서를 켜지 않는다(켜 두면 모델 목록을 주기적으로 받는다, 2026-12-01). 대화를 열 때 [showChat]이 켠다.
+        // 화면은 그대로 붙인다(다른 대화의 답변·쓰기 확인·완료 막대, 자동 정지 판정).
         CodexSession.attach(this, chatScreen = true)
-        CodexSession.ensureStarted()
+        if (!vm.home) CodexSession.ensureStarted()
         updateBanner()
         if (shareKey != null) applyShare()
         loadPendingNotices()
@@ -427,6 +429,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
     private fun showChat() {
         if (!vm.home) return
         setHome(false)
+        CodexSession.ensureStarted() // 홈에서는 켜지 않았다(onStart). 이미 켜져 있으면 아무것도 하지 않는다.
         showWriteApproval()
         vm.scrollToBottom()
     }
@@ -463,7 +466,10 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         }, "home-refresh").start()
     }
 
-    /** "영민이에게 물어보기"에서 보내기를 눌렀다: 새 대화에 그 글을 넣고 보낸다. 못 보내면(준비 중·로그인 전) 글은 입력창에 남는다. */
+    /**
+     * "영민이에게 물어보기"에서 보내기를 눌렀다: 새 대화에 그 글을 넣고 보낸다. 홈에서는 비서를 켜지 않았으므로 보통 켜지는 중이고,
+     * 그러면 준비된 뒤 보낸다([send]). 못 보내면(시작 실패·로그인 전) 글은 입력창에 남는다.
+     */
     private fun askFromHome(text: String) {
         if (text.isBlank()) return
         showChat()
@@ -520,8 +526,21 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         send(text, clearInput = true, attachments = vm.pending.toList())
     }
 
-    /** 문제가 있으면(예: 아직 준비 중) 이유를 토스트로 알리고 입력과 첨부는 그대로 둔다. */
+    /** 비서가 켜지는 동안 누른 보내기. 준비되면 보낸다([sendQueued]). */
+    private class Queued(val chatId: String, val text: String, val clearInput: Boolean, val attachments: List<Attachment>)
+    private var queued: Queued? = null
+
+    /**
+     * 문제가 있으면 이유를 토스트로 알리고 입력과 첨부는 그대로 둔다. 비서가 켜지는 중이면(홈 → 물어보기, 대화를 열자마자 예시 질문 등)
+     * 버리지 않고 준비되면 보낸다.
+     */
     private fun send(text: String, clearInput: Boolean, attachments: List<Attachment> = emptyList()) {
+        if (CodexSession.state == kr.snu.etlassistant.codex.SessionState.STARTING) {
+            queued = Queued(CodexSession.chatId, text, clearInput, attachments)
+            toast("비서가 준비되면 보낼게요")
+            return
+        }
+        queued = null
         val problem = CodexSession.send(text, attachments)
         if (problem != null) {
             Toast.makeText(this, problem, Toast.LENGTH_SHORT).show()
@@ -529,6 +548,16 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
         }
         if (clearInput) vm.setInput("")
         if (attachments.isNotEmpty()) vm.pending.removeAll(attachments)
+    }
+
+    /** 상태가 바뀔 때 기다리던 보내기를 처리한다([ChatLogic.queuedSend]). 기다리는 사이 입력창 글을 고쳤으면 그 글은 지우지 않는다. */
+    private fun sendQueued() {
+        val q = queued ?: return
+        when (ChatLogic.queuedSend(CodexSession.state, q.chatId == CodexSession.chatId, vm.home)) {
+            QueuedSend.WAIT -> {}
+            QueuedSend.SEND -> send(q.text, q.clearInput && vm.input.text.trim() == q.text, q.attachments)
+            QueuedSend.DROP -> queued = null
+        }
     }
 
     // ---- 첨부 ----------------------------------------------------------------
@@ -691,6 +720,7 @@ class ChatScreenActivity : AppCompatActivity(), CodexSession.Listener, ChatModel
 
     override fun onEvent(e: SessionEvent) {
         when (e) {
+            is SessionEvent.State -> sendQueued()
             is SessionEvent.Busy -> vm.busy = e.busy
             is SessionEvent.Running -> {
                 vm.running = e.chats

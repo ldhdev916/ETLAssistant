@@ -13,11 +13,14 @@ class IdleStopTest {
     private class Sim(
         val shouldTeardown: (idle: Boolean, stopped: Boolean) -> Boolean = IdleStop::shouldTeardown,
         val stopAfterTurns: (any: Boolean, wasRunning: Boolean) -> Boolean = IdleStop::stopAfterTurnsChanged,
+        val startAfterRestart: (hasScreen: Boolean) -> Boolean = IdleStop::startAfterRestart,
     ) {
         sealed interface Ev
         object IdleStopRun : Ev // main: idleStop
         object ControlStop : Ev // codex-session: stopIfIdle 본문
         object TurnsChanged : Ev // main: turnsChanged
+        object RestartControl : Ev // codex-session: restart 본문(정리)
+        object RestartMain : Ev // main: restart 뒤 다시 띄울지
 
         var screens = 1
         var turns = 0
@@ -33,6 +36,7 @@ class IdleStopTest {
         fun finishTurn() { turns--; queue += TurnsChanged }
         fun detach() { screens--; if (screens == 0) queue += IdleStopRun }
         fun attach() { screens++ }
+        fun restart() { queue += RestartControl }
 
         /** 대기열이 빌 때까지 돌린다. [limit] 안에 끝나지 않으면 false. */
         fun run(limit: Int = 1_000): Boolean {
@@ -48,6 +52,14 @@ class IdleStopTest {
                         queue += TurnsChanged // teardown이 main.post { turnsChanged() }
                         if (screens > 0) restarts++
                     }
+                    RestartControl -> {
+                        teardowns++
+                        turns = 0
+                        stopped = true
+                        queue += TurnsChanged
+                        queue += RestartMain
+                    }
+                    RestartMain -> if (startAfterRestart(screens > 0)) { stopped = false; restarts++ }
                     TurnsChanged -> {
                         val any = turns > 0
                         val wasRunning = turnHold
@@ -109,6 +121,56 @@ class IdleStopTest {
         assertEquals(1, onlyTransition.teardowns)
     }
 
+    @Test fun restartWithoutScreenStaysStopped() {
+        // 설정에서 토큰을 확인하는 동안 홈으로 나감 → 화면이 떨어져 멈춤 → 확인이 끝나 restart.
+        val s = Sim()
+        s.detach()
+        assertTrue(s.run())
+        s.restart()
+        assertTrue(s.run())
+        assertTrue("화면이 없는데 다시 띄웠다", s.stopped)
+        assertEquals(0, s.restarts)
+    }
+
+    @Test fun restartWithScreenStartsAgain() {
+        val s = Sim()
+        s.restart()
+        assertTrue(s.run())
+        assertFalse(s.stopped)
+        assertEquals(1, s.restarts)
+        assertEquals(1, s.teardowns)
+    }
+
+    @Test fun oldRestartLeftCodexRunningWithoutScreen() {
+        // 0.4.2까지: 화면이 없어도 다시 띄웠고, 답변·로그인이 없으면 아무도 멈추지 않았다.
+        val s = Sim(startAfterRestart = { true })
+        s.detach()
+        assertTrue(s.run())
+        s.restart()
+        assertTrue(s.run())
+        assertEquals(0, s.screens)
+        assertFalse(s.stopped)
+    }
+
+    @Test fun homeScreenThatNeverStartedCodexDetachesQuietly() {
+        // 2026-12-01: 홈만 보는 채팅 화면은 Codex를 켜지 않는다. 켜지 않은 채 붙었다 떨어져도 정리하지 않고 끝난다.
+        val s = Sim().apply { stopped = true }
+        s.detach()
+        assertTrue(s.run())
+        assertEquals(0, s.teardowns)
+        assertEquals(0, s.restarts)
+        assertTrue(s.stopped)
+    }
+
+    @Test fun onlyHomeDoesNotNeedCodex() {
+        assertFalse(IdleStop.needsCodex(screens = 0, chatScreens = 0, homeShown = false))
+        assertFalse(IdleStop.needsCodex(screens = 1, chatScreens = 1, homeShown = true))
+        assertTrue(IdleStop.needsCodex(screens = 1, chatScreens = 1, homeShown = false))
+        // 홈 위에 설정이 붙어 있으면(설정의 restart) 필요하다.
+        assertTrue(IdleStop.needsCodex(screens = 2, chatScreens = 1, homeShown = true))
+        assertTrue(IdleStop.needsCodex(screens = 1, chatScreens = 0, homeShown = true))
+    }
+
     @Test fun decisions() {
         assertTrue(IdleStop.shouldTeardown(idle = true, alreadyStopped = false))
         assertFalse(IdleStop.shouldTeardown(idle = true, alreadyStopped = true))
@@ -117,5 +179,7 @@ class IdleStopTest {
         assertFalse(IdleStop.stopAfterTurnsChanged(anyRunning = false, wasRunning = false))
         assertFalse(IdleStop.stopAfterTurnsChanged(anyRunning = true, wasRunning = true))
         assertFalse(IdleStop.stopAfterTurnsChanged(anyRunning = true, wasRunning = false))
+        assertTrue(IdleStop.startAfterRestart(hasScreen = true))
+        assertFalse(IdleStop.startAfterRestart(hasScreen = false))
     }
 }
