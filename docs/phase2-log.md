@@ -374,6 +374,34 @@ S22(SM-S908N, WebView 158) 실측:
 - 주의(개발): 워크트리에는 gitignore된 `app/src/main/assets/cacert.pem`·`codex-version.txt`와 jniLibs가 없다. 빠진 채 빌드하면 Codex가
   `workspace routing discovery failed`로 시작하지 못한다(phase0 표의 3번과 같은 증상). `scripts/fetch-codex.sh`를 돌리거나 메인 체크아웃에서 복사한다.
 
+### iOS 이식 (2026-12-01, 사용자 요청)
+
+iOS는 붙여넣기만 있었다(안내의 eTL 단계는 11-26, 이 기능은 11-27에 Android에 들어옴). 같은 동작·보안 규칙으로 옮겼다.
+
+- 규칙·요청은 `ios/YoungminKit/Sources/ETLKit`: `EtlLogin.swift`(`EtlLoginLogic` = Kotlin `EtlLoginLogic` + 로그인 화면 쿠키 중 eTL 주소에 붙을 것만 고르는 `cookieHeader`),
+  `EtlTokenIssuer.swift`(`EtlTokenIssuer` 세션 확인·토큰 만들기, `EtlTokenCheck` Bearer 확인 후 Keychain 저장 — 붙여넣기도 이것을 쓴다).
+  고정 주소 세 개(GET `users/self`, POST `users/self/tokens`, 404일 때만 POST `/profile/tokens`)만, 리다이렉트 안 따라감(`NoRedirectDelegate`, 응답 주소가 다르면 버림),
+  자동 재시도 없음, `EtlClient.gated`로 동시 요청 한도 공유, 가상 eTL이면 요청 전에 거절. 쿠키는 `WKHTTPCookieStore.allCookies()`에서 받아 요청마다 그 주소의 도메인·경로·Secure·만료로 고른다.
+- 화면은 `ios/Youngmin/UI/Onboarding/EtlLoginSheet.swift`: 시트 안 WKWebView, `WKWebsiteDataStore.nonPersistent()`(시트마다 새것), 스크립트 메시지 처리기·주입 스크립트 없음.
+  이동 규칙은 Android와 같은 표(서울대 https만 화면에서, 그 밖 https는 Safari, 인증 앱 스킴은 `UIApplication.shared.open`, http·file·javascript·data·about 등은 막음, 하위 프레임의 앱 호출은 사용자가 누른 링크만).
+  `target=_blank`·`window.open`은 같은 화면에서 연다. 파일 응답은 받지 않는다. 성공·실패·취소·닫기(쓸어 내리기 포함) 때 저장소의 모든 자료를 지우고 웹 화면을 버린다.
+  연결 중에는 시트를 쓸어 닫을 수 없다. 로그는 `os.Logger`(`etl-login`)에 호스트+경로, 쿠키 이름, `token issue: ok (profile)` 같은 분류만.
+- 첫 실행 안내 eTL 단계: 기본 "서울대 로그인으로 연결", 보조 "직접 발급해서 붙여넣기"(기존 흐름), 시트의 "직접 붙여넣기로 하기"는 붙여넣기 칸을 연다.
+  설정 → eTL 토큰: "서울대 로그인으로 (다시) 연결" + 안내 + 기존 붙여넣기. 저장 뒤 할 일은 붙여넣기와 같다(설정: `afterTokenChange` → 조회·예약·위젯·비서 환경 갱신).
+  가상 eTL에서는 설정의 eTL 칸이 원래 없고, 안내에서는 붙여넣기 칸만 보이며 "다른 토큰으로 바꾸기"를 숨긴다. 시트·요청도 따로 막는다.
+- Android와 다른 점:
+  - 흔적 지우기: Android는 앱 전체 WebView 쿠키를 지우고 강제 종료 대비 `etl_login` dirty 표시를 둔다. iOS는 메모리 전용 저장소라 프로세스가 끝나면 사라져 다음 실행 정리가 필요 없다.
+  - 토큰 이름: `Build.MODEL` 대신 `utsname.machine`(예: `영민이 (iPhone17,1)`, 시뮬레이터는 `SIMULATOR_MODEL_IDENTIFIER`, 없으면 `UIDevice.model`, 그것도 비면 `iOS`).
+    `UIDevice.name`(사용자가 정한 기기 이름)은 개인정보라 쓰지 않는다.
+  - 페이지의 `alert`/`confirm`: Android WebView는 기본 대화상자를 띄우지만 WKWebView는 대리자가 없으면 아무것도 안 보이므로 앱이 같은 내용을 대화상자로 보인다(제목은 페이지 호스트). `prompt`는 지원하지 않는다.
+  - 첫 페이지가 안 열리면(네트워크) Android는 WebView 오류 페이지, iOS는 "연결하지 못했어요" 판(다시 로그인하기/직접 붙여넣기로 하기).
+  - `intent:` 주소(Android 전용)는 `S.browser_fallback_url`(https)만 쓰고, 없으면 "인증 앱을 열지 못했어요".
+- 시험(`EtlLoginTests`, URLProtocol 흉내): API 404 → profile 한 번, 축약 `visible_token` 거절, 403 → 막힘 문구·붙여넣기 권유·재시도 없음, CSRF 쿠키 없으면 아무것도 안 보냄,
+  CSRF 디코딩, 리다이렉트를 따라가지 않음, 고정 주소 밖(다른 호스트·http·다른 경로·다른 메서드)으로는 아무것도 보내지 않음, SSO·다른 사이트 쿠키는 붙이지 않음, 이동 규칙 표, Bearer 확인 뒤 저장.
+  UI 시험(`testEtlTokenStepOffersSnuLogin`)은 안내 단계의 버튼 전환만 본다(시트는 실제 서울대로 접속하므로 열지 않는다).
+- 확인 못 함(실제 아이폰·서울대 계정 필요): 서울대 SSO가 `nonPersistent` 저장소의 WKWebView에서 끝까지 되는지(쿠키·리다이렉트·`login/link`), Pass-Ni 앱 전환 뒤 돌아왔을 때 이어지는지,
+  패스키(WKWebView의 WebAuthn은 연관 도메인 없는 앱에서 막힐 가능성이 높다), 아이디 로그인 2단계(SMS), 실제 `/profile/tokens` 응답·CSRF 쿠키 이름, 401/403 문구, 페이지 대화상자.
+
 ## 기존 대화의 생성 이미지 복원 (2026-11-28)
 
 - 0.3.7은 새 `imageGeneration` 완료 이벤트를 이미지 첨부로 처리하지만, 이전 대화에 글로만 저장된 `/data/data/…/generated_images/…png` 링크는 복원하지 않았다.

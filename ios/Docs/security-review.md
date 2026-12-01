@@ -37,6 +37,17 @@ Android 점검 항목을 iOS로 옮겨 보고 iOS만의 부분(Keychain, App Gro
 - Keychain(`KeychainSecretStore`): `AfterFirstUnlockThisDeviceOnly`, 동기화 없음, 접근 그룹 없음. 앱 데이터 폴더와 `CODEX_HOME`은 백업 제외.
 - 가상 eTL은 실행마다 고정되고 eTL·게시판·수강편람 실제 호스트로 나가지 않는다. 워크플로는 `contents: read`, 비밀값은 수동 실행·예약 실행에만.
 
+## 추가: 서울대 로그인으로 연결 (2026-12-01)
+
+Android "예외 둘"(CLAUDE.md 보안 규칙)을 그대로 옮겼다. eTL 쓰기는 토큰 만들기 POST 하나(`users/self/tokens`, 404일 때만 `/profile/tokens`)뿐이다.
+
+- `EtlTokenIssuer.send`는 고정 주소 세 개와 메서드 짝만 허용하고, 가상 eTL이면 요청 전에 거절한다. 리다이렉트는 따라가지 않으며(세션 대리자),
+  응답 주소가 보낸 주소와 다르면 본문을 버린다. 자동 재시도는 없다. 쿠키는 그 요청 주소에 맞는 것만 붙인다(서울대 SSO 호스트의 쿠키는 eTL 요청에 안 붙음).
+- 로그인 시트: `nonPersistent()` 저장소, 스크립트 메시지 처리기·주입 스크립트 없음, 서울대 https만 화면에, 그 밖 https는 Safari, 인증 앱 스킴은 `UIApplication.open`,
+  http·file·javascript·data·about 등은 막음, 다운로드 없음. 끝나면 저장소의 모든 자료를 지우고 웹 화면을 버린다(메모리 전용이라 앱이 강제로 끝나도 남지 않음).
+- 토큰은 메모리에서 `EtlTokenCheck`(Bearer 확인) → Keychain. 결과 `description`은 토큰을 가린다. 로그는 호스트+경로, 쿠키 이름, 결과 분류만(`os.Logger` `.public`).
+- 회귀 테스트: `YoungminKit/Tests/ETLKitTests/EtlLoginTests.swift`.
+
 ## 남은 것(후속)
 
 - **내장 Codex의 ChatGPT 자격 증명 Keychain 접근 등급(중간)**: `keyring` 크레이트의 `apple-native`(`.github/scripts/prepare-ios-codex.py`)는

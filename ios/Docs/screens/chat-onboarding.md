@@ -141,6 +141,10 @@ Android 원본에는 없는 iOS 전용 규칙. 기기 종류가 아니라 **가�
 
 - Android 진입: `$SRC/onboarding/OnboardingScreens.kt:339` (`TokenStep`), 단계 번호 행 `Step` :401, 검증 `$SRC/onboarding/OnboardingViewModel.kt:122`, 형식 검사 `OnboardingLogic.kt:23`, 외부 링크 `OnboardingActivity.kt:47`.
 - 목적: eTL(Canvas) 개인 액세스 토큰을 받아 실제 접속(`GET /api/v1/users/self`)으로 확인 후 Keystore(iOS Keychain)에 저장.
+- **2026-12-01 갱신(Android 11-27 "서울대 로그인으로 연결" 이식)**: 아래 A는 이제 "직접 발급해서 붙여넣기"를 눌렀을 때의 화면이다. 기본 화면(A0)은 부제
+  "연결하면 앱이 eTL을 읽기 전용으로 조회해요. 제출이나 수정은 하지 않아요.", 카드 행 "서울대 로그인 화면에서 평소처럼 로그인해요"·"영민이가 eTL 토큰을 만들어 이 폰에 저장해요"·"로그인 기록은 바로 지워요",
+  안내 "eTL 설정의 토큰 목록에 '영민이 (기기 이름)'이 생겨요. …", 하단 PrimaryButton "서울대 로그인으로 연결"(→ `EtlLoginSheet`) + 캡션 + TextButton "직접 발급해서 붙여넣기".
+  A의 하단에는 TextButton "서울대 로그인으로 연결하기"(A0으로)가 붙는다. 가상 eTL은 A만, 저장됨(B)에서 "다른 토큰으로 바꾸기"를 숨긴다. 흐름·보안은 `docs/phase2-log.md` "iOS 이식".
 - 레이아웃 (A: 저장 전 — `tokenState` ≠ Saved):
   1. 제목 "eTL에 연결할게요"
   2. 부제 "eTL에서 내 토큰을 만들어 붙여넣으면, 앱이 eTL을 읽기 전용으로 조회해요. 제출이나 수정은 하지 않아요."

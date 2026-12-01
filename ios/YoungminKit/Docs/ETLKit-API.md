@@ -53,6 +53,18 @@ Blocking Kotlin network calls are `async throws` in Swift. All times are KST (UT
 | statics: `BASE_URL`, `MAX_PAGES`, `MAX_REDIRECTS`, `CONNECT_TIMEOUT_MS`, `READ_TIMEOUT_MS`, `DOWNLOAD_READ_TIMEOUT_MS`, `MAX_CONCURRENT`, `MAX_DOWNLOAD` | companion | |
 | `isPermissionDenied(_ lowerBody)`, `errorHint(_ lowerBody)`, `sameOrigin(_ url, _ origin = BASE_URL)`, `parseBody(_ body, _ path) throws`, `pathOnly(_:)`, `nextLink(_:)`, `ioKind(_ error)` | companion | pure helpers (tested) |
 
+## SNU login → token (`EtlLogin.swift`, `EtlTokenIssuer.swift`, 2026-12-01)
+
+| Swift | Kotlin origin | Description |
+|---|---|---|
+| `enum EtlLoginLogic`: `ORIGIN`, `HOST`, `START_URL`, `SELF_URL`, `TOKENS_URL`, `PROFILE_TOKENS_URL`, `CSRF_COOKIE` | `onboarding/EtlLoginLogic` | fixed endpoints |
+| `navigation(_ url) -> Nav` (`.load`/`.externalApp`/`.browser`/`.block`), `isSnuHost`, `isLoggedInCandidate`, `browserFallbackUrl`, `logUrl` | same | login sheet navigation policy (snu.ac.kr https only; other https → Safari; custom schemes → app; http/file/javascript/data/about… blocked) |
+| `cookieValue`, `cookieNames`, `csrfToken` (URL-decoded `_csrf_token`, `+` kept), `percentDecode` | same | cookie header helpers (names only for logs) |
+| `cookieHeader(_ cookies: [HTTPCookie], for url, now:) -> String` | `CookieManager.getCookie(url)` | pick WK cookies for one URL (domain/path/Secure/expiry, longer paths first) |
+| `tokenPurpose(_ model, fallback: = "iOS")`, `tokenForm`, `profileTokenForm`, `parseIssuedToken` (`token` → `full_token` → `visible_token`, no `…`/`...`/`*`, ≥32 chars), `isSelf`, `issueErrorMessage`, `suggestsPaste`, `BLOCKED` | same | |
+| `final class EtlTokenIssuer(session: = no-redirect ephemeral)`: `checkSession(cookies:) async -> Result?` (nil = logged in), `create(cookies:purpose:) async -> Result` | `etl/EtlTokenIssuer` | `Result`: `.issued(token:route:)` (description hides token), `.notLoggedIn(code:)`, `.failed(code:message:suggestPaste:route:)`. Only the three fixed URLs; POST `/profile/tokens` only after API 404; no redirects, no retries; refused in fake eTL |
+| `enum EtlTokenCheck`: `verifyAndSave(_ raw, tokens:, session:) async -> Result` (`.saved(name:)`/`.error`), `BAD_FORMAT`, `isPlausibleEtlToken`, `displayName` | `etl/EtlTokenCheck`, `OnboardingLogic` | Bearer `users/self` then Keychain save; shared by paste and SNU login |
+
 ## Downloads (`EtlDownloads.swift`; from `EtlTools.saveAttachment` + `EtlFiles` name rules)
 
 | Swift | Description |
