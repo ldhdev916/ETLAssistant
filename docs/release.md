@@ -2,6 +2,17 @@
 
 2026-11-22 사용자 결정: 업데이트가 잦아서 APK를 GitHub Release로 올리고, 영민이가 직접 새 버전을 확인해 알린다(Obtainium은 쓰지 않는다).
 
+## 0.4.4 (2026-12-01)
+
+- 배터리·데이터 소모 줄이기(7c91756). 채팅 액티비티가 홈을 보이는 동안에는 Codex를 켜지 않고 대화를 열 때 켠다(켜져 있으면 app-server가 4분 30초마다 모델 목록 약 0.8MB를 받는다, S908N 0.4.2 debug 실측 시간당 약 10MB). 켜지는 동안 누른 보내기는 준비되면 보낸다(`ChatLogic.queuedSend`).
+- `restart()`·자동 정지 직후 재시작은 Codex가 필요한 화면이 붙어 있을 때만 다시 띄운다(`IdleStop.needsCodex`). 설정에서 토큰을 확인하는 중 홈으로 나가면 화면 없이 Codex가 켜진 채 남던 문제.
+- Codex 설정에 `[features] plugins = false`: 시작할 때마다 `api.github.com`을 조회하고 codex-home에 plugin 사본을 쌓던 curated plugin 동기화를 끈다. 같은 버전 x86_64 app-server로 비교: 켜면 codex-home 87MB, 끄면 1MB, `thread/start`·`model/list`·`mcpServerStatus/list`(etl)는 같음. 이미 쌓인 사본은 지우지 않는다.
+- 캘린더 콘텐츠 URI 트리거 작업은 "자동으로 넣기"가 켜져 있을 때만, 학식 미리 받기의 헛 재시도 제거, 성적 파일의 같은 실패(너무 큼·형식) 되풀이 받기 제거.
+- iOS(df682d1, 이 APK와 무관): 백그라운드 갱신으로 화면 없이 뜬 실행에서 엔진을 켜지 않음, 유휴 폴링 초당 4번 → 10초 뒤 1번, 브리핑 전 60초 재요청 되풀이 제거, 앱을 열 때 eTL 이중 조회 제거, 엔진 plugin 동기화 끔.
+- 전체 단위 테스트 994개 중 992개 통과·기존 제외 2개. 내장 Codex는 rust-v0.170.0. **기기 확인은 하지 못했다**(연결된 폰 없음): 홈만 보고 나갈 때 Codex가 안 뜨는지, 홈 "영민이에게 물어보기"로 바로 보내면 준비 뒤 한 번만 보내지는지, 대화 → 홈에서 답변 완료 막대·승인 배너, 프록시 로그에서 `api.github.com`이 사라졌는지. Play AAB는 이번에 만들지 않았다.
+
+0.4.4는 versionCode 33.
+
 ## 0.4.3 (2026-12-01)
 
 - 앱 크기 줄이기 1(48e4e71): 내장 Codex를 rust-v0.170.0 전체 CLI(`codex-aarch64-unknown-linux-musl`) 대신 같은 릴리스의 공식 단독 app-server(`codex-app-server-aarch64-unknown-linux-musl`, sha256 `5dae3171…eaf2`)로 바꿨다. 실행 인자는 `--listen stdio:// -c features.code_mode_host=true`(`CodexConfig.APP_SERVER_ARGS`, 단독 바이너리에는 `app-server` 하위 명령과 `--enable`이 없다). 공식 바이너리를 그대로 쓰고 기존의 같은 길이 helper 이름 패치(`libcodex-modehost.so`)만 한다. 크기를 줄이려고 Codex를 직접 빌드하지는 않기로 했다(사용자 결정). Windows는 그대로 전체 `codex.exe`.
