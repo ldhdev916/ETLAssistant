@@ -87,18 +87,35 @@ class Agenda(private val root:File, private val clock:()->Long=System::currentTi
     @Synchronized fun notice(kind:String,title:String,body:String,chatId:String?=null,url:String?=null,hiddenOnly:Boolean=false) {
         enqueue(kind,title,body,chatId,url,hiddenOnly);commit()
     }
-    @Synchronized fun windowsUpdate(version:String,url:String) {
+    @Synchronized fun windowsUpdate(version: String, url: String) {
         require(Regex("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)").matches(version))
-        require(url=="https://github.com/manig235/ETLAssistant/releases/download/windows-v$version/youngmin-windows-x64-v$version.zip")
-        val seen=(data.optJSONArray("notifiedWindowsVersions")?.let {a->(0 until a.length()).map {a.getString(it)}}.orEmpty()+data.optString("notifiedWindowsVersion")).filter {it.isNotBlank()}
-        if(version in seen)return
-        data.put("notifiedWindowsVersion",version).put("notifiedWindowsVersions",JSONArray((seen+version).distinct().takeLast(100)))
-        enqueue("updates","새 Windows 버전이 있어요","영민이 Windows $version · 눌러서 업데이트를 확인해 주세요.",url=url)
-        data.getJSONArray("notices").getJSONObject(data.getJSONArray("notices").length()-1).put("updateVersion",version)
-        commit()
+        val release = "https://github.com/manig235/ETLAssistant/releases/download/windows-v$version"
+        require(
+            url == "$release/youngmin-windows-x64-v$version.zip" ||
+                url == "$release/youngmin-windows-x64-setup-v$version.exe"
+        )
+        val history = data.optJSONArray("notifiedWindowsVersions")?.let { versions ->
+            List(versions.length(), versions::getString)
+        }.orEmpty()
+        val seen = (history + data.optString("notifiedWindowsVersion")).filter { it.isNotBlank() }
+        if (version in seen) return
+        val next = JSONObject(data.toString())
+        next.put("notifiedWindowsVersion", version)
+        next.put("notifiedWindowsVersions", JSONArray((seen + version).distinct().takeLast(100)))
+        enqueue("updates", "새 Windows 버전이 있어요", "영민이 Windows $version · 눌러서 업데이트를 확인해 주세요.", url = url, target = next)
+            .put("updateVersion", version)
+        commit(next)
     }
-    private fun enqueue(kind:String,title:String,body:String,chatId:String?=null,url:String?=null,hiddenOnly:Boolean=false) {
-        data.getJSONArray("notices").put(JSONObject().put("id",UUID.randomUUID().toString()).put("kind",kind).put("title",title.take(160)).put("body",body.take(1200)).put("at",clock()).put("chatId",chatId?:JSONObject.NULL).put("url",url?:JSONObject.NULL).put("hiddenOnly",hiddenOnly).put("delivered",false).put("read",false))
+    private fun enqueue(
+        kind: String, title: String, body: String, chatId: String? = null, url: String? = null,
+        hiddenOnly: Boolean = false, target: JSONObject = data
+    ): JSONObject {
+        val notice = JSONObject().put("id", UUID.randomUUID().toString()).put("kind", kind)
+            .put("title", title.take(160)).put("body", body.take(1200)).put("at", clock())
+            .put("chatId", chatId ?: JSONObject.NULL).put("url", url ?: JSONObject.NULL)
+            .put("hiddenOnly", hiddenOnly).put("delivered", false).put("read", false)
+        target.getJSONArray("notices").put(notice)
+        return notice
     }
     @Synchronized fun acknowledge(id:String,read:Boolean=false) {rows("notices").find {it.optString("id")==id}?.apply {put("delivered",true);if(read){put("read",true);val url=optString("url");rows("announcements").filter {it.optString("url")==url}.forEach {it.put("read",true)}}};commit()}
     @Synchronized fun readAnnouncement(id:String) {require(Regex("[0-9]+:[0-9]+").matches(id));rows("announcements").find {it.optString("id")==id}?.apply {put("read",true);val url=getString("url");rows("notices").filter {it.optString("url")==url}.forEach {it.put("read",true).put("delivered",true)}};commit()}
@@ -187,11 +204,18 @@ class Agenda(private val root:File, private val clock:()->Long=System::currentTi
         else candidates.forEach {enqueue(it.getString("kind"),it.getString("title"),it.getString("body"),url=it.opt("url") as? String)}
         if(changed)commit()
     }
-    private fun rows(key:String):List<JSONObject> {val a=data.getJSONArray(key);return (0 until a.length()).map {a.getJSONObject(it)}}
-    private fun commit() {
+    private fun rows(key: String, source: JSONObject = data): List<JSONObject> {
+        val values = source.getJSONArray(key)
+        return List(values.length(), values::getJSONObject)
+    }
+    private fun commit(next: JSONObject = data) {
         // Keep unread/pending entries; bound old delivered history only.
-        val notices=rows("notices");val keep=notices.filter {!it.optBoolean("read")||!it.optBoolean("delivered")}+notices.filter {it.optBoolean("read")&&it.optBoolean("delivered")}.takeLast(200)
-        data.put("notices",JSONArray(keep.distinctBy {it.getString("id")}))
-        atomicWrite(file,data.toString().toByteArray());onChange()
+        val notices = rows("notices", next)
+        val keep = notices.filter { !it.optBoolean("read") || !it.optBoolean("delivered") } +
+            notices.filter { it.optBoolean("read") && it.optBoolean("delivered") }.takeLast(200)
+        next.put("notices", JSONArray(keep.distinctBy { it.getString("id") }))
+        atomicWrite(file, next.toString().toByteArray())
+        data = next
+        onChange()
     }
 }
