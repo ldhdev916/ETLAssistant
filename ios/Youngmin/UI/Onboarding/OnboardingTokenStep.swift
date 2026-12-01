@@ -1,16 +1,18 @@
 import SwiftUI
 import UIKit
 
-/// 2. eTL 토큰 연결(Kotlin `TokenStep`).
+/// 2. eTL 토큰 연결(Kotlin `TokenStep`). 기본은 "서울대 로그인으로 연결"(앱 안 로그인 시트가 토큰을 만들어 저장),
+/// 보조는 "직접 발급해서 붙여넣기"(기존 흐름). 가상 eTL에서는 서울대 로그인을 보이지 않는다.
 struct OnboardingTokenStep: View {
     @Bindable var model: OnboardingModel
     @Environment(AppState.self) private var app
     @Environment(\.openURL) private var openURL
+    @State private var showSnuLogin = false
 
     var body: some View {
         OnboardingStepFrame(
             title: "eTL에 연결할게요",
-            subtitle: "eTL에서 내 토큰을 만들어 붙여넣으면, 앱이 eTL을 읽기 전용으로 조회해요. 제출이나 수정은 하지 않아요."
+            subtitle: "연결하면 앱이 eTL을 읽기 전용으로 조회해요. 제출이나 수정은 하지 않아요."
         ) {
             if case .saved(let name) = model.tokenState {
                 YMStatusCard(text: name.map { "\($0)님으로 연결됐어요" } ?? "이미 연결돼 있어요", positive: true)
@@ -19,6 +21,22 @@ struct OnboardingTokenStep: View {
                     .foregroundStyle(YMColor.labelSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
+            } else if !model.showPaste {
+                YMCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        StepNumberRow(number: 1, text: "서울대 로그인 화면에서 평소처럼 로그인해요")
+                        StepNumberRow(number: 2, text: "영민이가 eTL 토큰을 만들어 이 폰에 저장해요")
+                        StepNumberRow(number: 3, text: "로그인 기록은 바로 지워요")
+                    }
+                }
+                Text("eTL 설정의 토큰 목록에 '영민이 (기기 이름)'이 생겨요. 필요 없어지면 거기서 지울 수 있어요.")
+                    .font(YMFont.body2Regular)
+                    .foregroundStyle(YMColor.labelSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+                if let message = model.tokenErrorMessage {
+                    YMStatusCard(text: message, positive: false).padding(.top, 12)
+                }
             } else {
                 YMCard {
                     VStack(alignment: .leading, spacing: 10) {
@@ -50,12 +68,38 @@ struct OnboardingTokenStep: View {
                     app.refreshTokenState()
                     model.goNext()
                 }
-                YMTextButton("다른 토큰으로 바꾸기", fullWidth: true) { model.replaceToken() }
-            } else {
+                // 가상 eTL: 토큰을 바꾸거나 서울대 로그인으로 가는 길을 두지 않는다(실제 eTL 전환은 설정에서).
+                if model.canUseSnuLogin {
+                    YMTextButton("다른 토큰으로 바꾸기", fullWidth: true) { model.replaceToken() }
+                }
+            } else if model.showPaste {
                 YMPrimaryButton("확인하고 저장", isLoading: model.tokenState == .checking) { model.checkAndSaveToken() }
                     .disabled(!canCheck)
-                if model.hasStoredToken {
-                    YMTextButton("기존 토큰 그대로 쓰기", fullWidth: true) { model.keepExistingToken() }
+                if model.canUseSnuLogin {
+                    YMTextButton("서울대 로그인으로 연결하기", fullWidth: true) { model.showPaste = false }
+                }
+            } else {
+                YMPrimaryButton("서울대 로그인으로 연결") { showSnuLogin = true }
+                    .disabled(model.tokenState == .checking)
+                    .accessibilityIdentifier("etl-snu-login")
+                Text(EtlLoginController.NOTE)
+                    .font(YMFont.caption1Regular)
+                    .foregroundStyle(YMColor.labelSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                YMTextButton("직접 발급해서 붙여넣기", fullWidth: true) { model.showPaste = true }
+            }
+            if !model.tokenSaved && model.hasStoredToken {
+                YMTextButton("기존 토큰 그대로 쓰기", fullWidth: true) { model.keepExistingToken() }
+            }
+        }
+        .sheet(isPresented: $showSnuLogin) {
+            EtlLoginSheet { outcome in
+                switch outcome {
+                case .connected(let name): model.onLoginConnected(name: name)
+                case .paste: model.showPaste = true
+                case .canceled: break
                 }
             }
         }

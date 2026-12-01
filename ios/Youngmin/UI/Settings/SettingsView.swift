@@ -43,6 +43,7 @@ private struct SettingsContent: View {
 
     @State private var apiKeyInput = ""
     @State private var confirmDisconnect = false
+    @State private var showSnuLogin = false
     @State private var addingWindow = false
     @State private var feedbackOpen = false
     @State private var showModelPicker = false
@@ -116,7 +117,12 @@ private struct SettingsContent: View {
             Button("해제", role: .destructive) { model.disconnectEtl(app: app) }
         } message: {
             Text("저장한 eTL 토큰과, 앱이 eTL에서 받아 둔 과제 목록·시간표·강의계획서 캐시를 이 폰에서 지워요. " +
-                 "대화, 받은 파일, 알림 기록, 내 마감은 그대로 남아요. eTL 웹사이트의 토큰은 eTL 설정에서 따로 지워 주세요.")
+                 "대화, 받은 파일, 알림 기록, 내 마감은 그대로 남아요.\n\n" +
+                 "eTL 웹사이트의 토큰(서울대 로그인으로 연결했다면 '영민이 (기기 이름)')은 eTL에 그대로 남아요. " +
+                 "필요 없으면 eTL 설정의 승인된 통합 목록에서 지워 주세요.")
+        }
+        .sheet(isPresented: $showSnuLogin) {
+            EtlLoginSheet { outcome in model.etlLoginFinished(outcome, app: app) }
         }
         .alert("건의사항 · 오류 제보", isPresented: $feedbackOpen) {
             Button("닫기", role: .cancel) {}
@@ -214,13 +220,22 @@ private struct SettingsContent: View {
                 } else {
                     SettingsStatusBanner(text: "저장된 토큰이 없어요", tone: .caution)
                 }
-                SettingsSoftButton("eTL 토큰 만들러 가기") { open(SettingsLogic.ETL_TOKEN_URL) }
+                SettingsMainButton(model.hasEtlToken ? "서울대 로그인으로 다시 연결" : "서울대 로그인으로 연결",
+                                   enabled: !model.etlChecking) { showSnuLogin = true }
                     .padding(.top, 12)
+                    .accessibilityIdentifier("settings-etl-snu-login")
+                SettingsCaption(EtlLoginController.NOTE).padding(.top, 6)
+                Text("직접 발급해서 붙여넣기")
+                    .font(YMFont.body2Bold)
+                    .foregroundStyle(YMColor.label)
+                    .padding(.top, 16)
+                SettingsSoftButton("eTL 토큰 만들러 가기") { open(SettingsLogic.ETL_TOKEN_URL) }
+                    .padding(.top, 8)
                 YMTextField(title: model.hasEtlToken ? "다른 토큰으로 바꾸기" : "eTL 토큰",
                             placeholder: "토큰을 붙여넣어 주세요",
                             text: $flow.tokenInput,
                             secure: true,
-                            description: "이 폰의 Keychain에 암호화해서 저장해요.")
+                            description: "eTL에 확인한 뒤 이 폰의 Keychain에 암호화해서 저장해요.")
                     .padding(.top, 16)
                     .onSubmit { if canSaveToken { model.saveEtlToken() } }
                 YMFlowLayout(spacing: 8, lineSpacing: 8) {

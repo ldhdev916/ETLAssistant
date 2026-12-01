@@ -199,6 +199,34 @@ final class YoungminUITests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
     }
 
+    /// 첫 실행 안내의 eTL 단계(2026-12-01): 기본은 "서울대 로그인으로 연결", 보조는 직접 붙여넣기.
+    /// 로그인 시트는 실제 서울대 주소로 접속하므로 여기서는 열지 않는다(로직은 `YoungminKit` 시험).
+    @MainActor
+    func testEtlTokenStepOffersSnuLogin() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR", "-studyData.mode", "real"]
+        app.launch()
+        let start = app.buttons["시작하기"]
+        guard start.waitForExistence(timeout: 20) else {
+            throw XCTSkip("Onboarding was already finished on this simulator")
+        }
+        start.tap()
+        let snu = app.buttons["etl-snu-login"]
+        XCTAssertTrue(snu.waitForExistence(timeout: 10), "SNU login must be the primary action")
+        XCTAssertEqual(snu.label, "서울대 로그인으로 연결")
+        XCTAssertTrue(app.staticTexts["서울대 로그인 화면에서 평소처럼 로그인해요"].exists)
+        capture("01b-etl-token-snu-login")
+        let pasteToggle = app.buttons["직접 발급해서 붙여넣기"]
+        XCTAssertTrue(pasteToggle.exists)
+        pasteToggle.tap()
+        XCTAssertTrue(app.buttons["확인하고 저장"].waitForExistence(timeout: 5), "Paste flow must stay available")
+        XCTAssertTrue(app.buttons["eTL 설정 페이지 열기"].exists)
+        capture("01c-etl-token-paste")
+        app.buttons["서울대 로그인으로 연결하기"].tap()
+        XCTAssertTrue(snu.waitForExistence(timeout: 5))
+    }
+
     @MainActor
     func testFakeEtlWithoutSchoolCredentials() throws {
         // iPad 실행에서 앞 시험이 돌려 둔 방향이 남지 않게 한다(아이폰은 세로만 지원).

@@ -65,35 +65,37 @@ final class OnboardingModel {
 
     // MARK: eTL 토큰
 
-    /// 입력한 토큰으로 eTL에 실제로 접속해 확인하고(`GET /api/v1/users/self`), 맞으면 Keychain에 저장한다.
+    /// 직접 붙여넣기 칸을 보이는가(기본은 "서울대 로그인으로 연결"만, Kotlin `showPaste`). 가상 eTL에서는 서울대 로그인을 쓰지 않는다.
+    var showPaste = StudyDataProfile.isDemo
+
+    /// "서울대 로그인으로 연결"을 보일 수 있는가(가상 eTL에서는 숨긴다).
+    var canUseSnuLogin: Bool { !StudyDataProfile.isDemo }
+
+    /// 입력한 토큰으로 eTL에 실제로 접속해 확인하고(`GET /api/v1/users/self`), 맞으면 Keychain에 저장한다(`EtlTokenCheck`).
     func checkAndSaveToken() {
         let token = tokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard OnboardingLogic.isPlausibleEtlToken(token) else {
-            tokenState = .error("토큰 모양이 아니에요. 공백 없이 그대로 붙여넣어 주세요")
+            tokenState = .error(EtlTokenCheck.BAD_FORMAT)
             return
         }
         tokenState = .checking
+        let store = tokens
         Task {
             let result: TokenState
-            do {
-                let me = try await EtlClient(token).getObject("/api/v1/users/self")
-                let name = OnboardingLogic.displayName(me.str("name") ?? me.str("short_name"))
-                do {
-                    try tokens.save(token)
-                    result = .saved(name: name)
-                } catch let e as EtlException {
-                    result = .error(e.message)
-                }
-            } catch is EtlAuthException {
-                result = .error("eTL이 이 토큰을 받아주지 않았어요. 다시 만들어서 붙여넣어 주세요")
-            } catch is EtlException {
-                result = .error("eTL에 연결하지 못했어요. 네트워크를 확인하고 다시 시도해 주세요")
-            } catch {
-                result = .error("확인하지 못했어요(\(type(of: error)))")
+            switch await EtlTokenCheck.verifyAndSave(token, tokens: store) {
+            case .saved(let name): result = .saved(name: name)
+            case .error(let message): result = .error(message)
             }
             tokenState = result
             if case .saved = result { tokenInput = "" }
         }
+    }
+
+    /// "서울대 로그인으로 연결"이 토큰을 만들어 확인·저장하고 돌아왔다(`name`은 표시용 이름, Kotlin `onLoginConnected`).
+    func onLoginConnected(name: String?) {
+        tokenState = .saved(name: name)
+        tokenInput = ""
+        showPaste = false
     }
 
     func replaceToken() {

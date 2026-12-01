@@ -155,6 +155,20 @@ final class SettingsModel {
         }
     }
 
+    /// "서울대 로그인으로 (다시) 연결"이 끝났을 때(Kotlin `SettingsActivity.etlLogin`). 저장 뒤 할 일은 붙여넣기와 같다.
+    func etlLoginFinished(_ outcome: EtlLoginOutcome, app: AppState) {
+        switch outcome {
+        case .connected(let name):
+            tokenFlow.tokenInput = ""
+            ToastCenter.shared.show(name.map { "\($0)님 eTL로 연결했어요" } ?? "eTL 토큰을 저장했어요")
+            afterTokenChange(app: app, connected: true)
+        case .paste:
+            ToastCenter.shared.show("eTL 토큰을 만들어 아래 칸에 붙여넣어 주세요", long: true)
+        case .canceled:
+            break
+        }
+    }
+
     /// "eTL 연결 해제" 확인 뒤: 토큰과 eTL에서 받아 둔 캐시를 지운다(남기는 것은 `EtlDisconnect`).
     func disconnectEtl(app: AppState) {
         do {

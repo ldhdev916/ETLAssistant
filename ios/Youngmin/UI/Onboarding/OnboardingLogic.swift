@@ -19,10 +19,7 @@ enum OnboardingLogic {
     static func previous(_ step: OnboardingStep) -> OnboardingStep { OnboardingStep(rawValue: step.rawValue - 1) ?? .welcome }
 
     /// eTL 토큰으로 쓸 수 있는 모양인가(공백 없는 ASCII 8자 이상).
-    static func isPlausibleEtlToken(_ raw: String) -> Bool {
-        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.unicodeScalars.count >= 8 && t.unicodeScalars.allSatisfy { (0x21...0x7E).contains($0.value) }
-    }
+    static func isPlausibleEtlToken(_ raw: String) -> Bool { EtlTokenCheck.isPlausibleEtlToken(raw) }
 
     /// 이미 끝냈거나 eTL 토큰을 저장한 기존 사용자면 건너뛴다.
     static func shouldSkip(completed: Bool, hasEtlToken: Bool) -> Bool { completed || hasEtlToken }
@@ -30,12 +27,7 @@ enum OnboardingLogic {
     static func canContinue(_ step: OnboardingStep, tokenSaved: Bool) -> Bool { step == .token ? tokenSaved : true }
 
     /// "홍길동(2021-12345)" → "홍길동". 비면 nil.
-    static func displayName(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let name = (raw.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? raw)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty || name == "null" ? nil : name
-    }
+    static func displayName(_ raw: String?) -> String? { EtlTokenCheck.displayName(raw) }
 
     /// 브리핑 시각 후보(하루 중 분).
     static let briefTimeChoices = [7 * 60, 8 * 60, 9 * 60, 20 * 60]
