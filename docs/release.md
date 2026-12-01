@@ -2,6 +2,17 @@
 
 2026-11-22 사용자 결정: 업데이트가 잦아서 APK를 GitHub Release로 올리고, 영민이가 직접 새 버전을 확인해 알린다(Obtainium은 쓰지 않는다).
 
+## 0.4.3 (2026-12-01)
+
+- 앱 크기 줄이기 1(48e4e71): 내장 Codex를 rust-v0.170.0 전체 CLI(`codex-aarch64-unknown-linux-musl`) 대신 같은 릴리스의 공식 단독 app-server(`codex-app-server-aarch64-unknown-linux-musl`, sha256 `5dae3171…eaf2`)로 바꿨다. 실행 인자는 `--listen stdio:// -c features.code_mode_host=true`(`CodexConfig.APP_SERVER_ARGS`, 단독 바이너리에는 `app-server` 하위 명령과 `--enable`이 없다). 공식 바이너리를 그대로 쓰고 기존의 같은 길이 helper 이름 패치(`libcodex-modehost.so`)만 한다. 크기를 줄이려고 Codex를 직접 빌드하지는 않기로 했다(사용자 결정). Windows는 그대로 전체 `codex.exe`.
+- 앱 크기 줄이기 2(772a405): Montage의 Pretendard JP(한자·가나 포함) 대신 한국어 Pretendard 1.3.9(SIL OFL 1.1, 수정 없음)를 같은 이름의 앱 리소스(`res/font/{regular,medium,semi_bold,bold}.otf`)로 넣어 라이브러리 글꼴을 덮어쓴다. 한자는 시스템 글꼴로 보인다.
+- 크기: direct release APK 165,317,929 → 130,432,021바이트. Play AAB는 0.4.1의 169,774,388 → 134,887,811바이트. 설치 크기(계산) 약 506 → 약 411MiB. S22 debug 빌드 실측으로 약 98MiB 줄었다.
+- 전체 단위 테스트 987개 중 985개 통과·기존 제외 2개. Android CI #42(테스트·debug 빌드·R8 축소, Lint) 통과. 내장 Codex 버전은 그대로 rust-v0.170.0.
+- 기기 확인은 S22에서 debug 빌드로 했다(새 대화의 eTL 도구 호출, 모델 목록, 채팅을 닫으면 Codex가 바로 멈춤, 글꼴 표시). release 서명 APK는 폰에 깔지 않았다(같은 applicationId의 debug 빌드가 깔려 있음).
+- 같은 코드의 Play AAB는 `~/shared/youngmin-play-v0.4.3.aab`(docs/play-console.md 0항, bundletool split 확인 포함).
+
+0.4.3은 versionCode 32.
+
 ## 0.4.2 (2026-12-01)
 
 - 0.3.4~0.4.1에서 채팅 화면을 한 번 열었다 닫으면 Codex 정리가 끝없이 반복돼 앱 프로세스가 죽을 때까지 CPU 약 1.5코어를 쓰던 문제를 고쳤다(`codex/IdleStop`, docs/phase2-log.md "채팅을 닫은 뒤 끝없이 돌던 정리 반복"). S22에서 수정 전 60초에 CPU 90초 → 수정 뒤 0.1초.
