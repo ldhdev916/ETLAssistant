@@ -37,13 +37,16 @@ const current=require('../package.json').version.split('.').map(Number);const ne
       BrowserWindow.prototype.loadURL=function(url,...args){
         if(url==='https://myetl.snu.ac.kr/login'){
           BrowserWindow.prototype.loadURL=loadURL;
+          globalThis.updateFixture.loginRequested=true;
           return loadURL.call(this,'about:blank',...args);
         }
         return loadURL.call(this,url,...args);
       };
     });
+    const loginWindow = app.waitForEvent('window', {timeout:15000});
     await page.evaluate(()=>window.youngmini.control('etlLogin'));
-    await wait((state,shell)=>shell.etlLoginBusy);
+    await (await loginWindow).waitForLoadState('load');
+    assert.equal(await app.evaluate(()=>globalThis.updateFixture.loginRequested),true);
     await page.evaluate(()=>window.youngmini.control('cancelEtlLogin'));
     await wait((state,shell)=>!shell.etlLoginBusy);
     await page.evaluate(()=>window.youngmini.control('openUpdate'));
@@ -51,8 +54,12 @@ const current=require('../package.json').version.split('.').map(Number);const ne
     await dialog.getByRole('button',{name:'나중에 알림',exact:true}).click();
     await page.evaluate(()=>window.youngmini.command({action:'schoolSettings',settings:{casual:true}}));await wait(s=>s.school.settings.casual);assert.equal(await app.evaluate(()=>globalThis.updateFixture.calls),1);await close();
     await launch();await wait(s=>s.school.settings.updates);assert.equal(await app.evaluate(()=>globalThis.updateFixture.calls),0);assert.equal((await page.evaluate(()=>window.youngmini.getState())).state.agenda.notices.filter(n=>n.kind==='updates').length,1);assert.equal(await page.getByLabel('Windows 업데이트 알림').count(),0);
-    await page.evaluate(()=>window.youngmini.command({action:'schoolSettings',settings:{updates:false}}));await wait(s=>!s.school.settings.updates);await app.evaluate((_,version)=>{globalThis.updateFixture.version=version;},after);await page.evaluate(()=>window.youngmini.control('checkUpdate'));await page.getByRole('dialog').getByRole('heading',{name:`Windows ${after} 업데이트`,exact:true}).waitFor();assert.equal(await app.evaluate(()=>globalThis.updateFixture.toasts.length),0);assert.equal((await page.evaluate(()=>window.youngmini.getState())).state.agenda.notices.filter(n=>n.kind==='updates').length,1);
-    await dialog.getByRole('button',{name:'GitHub에서 받기 ↗',exact:true}).click();
+    await page.evaluate(()=>window.youngmini.command({action:'schoolSettings',settings:{updates:false}}));await wait(s=>!s.school.settings.updates);await app.evaluate((_,version)=>{globalThis.updateFixture.version=version;},after);await page.evaluate(()=>window.youngmini.control('checkUpdate'));
+    const portableDialog = page.getByRole('dialog');
+    await portableDialog.getByRole('heading',{name:`Windows ${after} 업데이트`,exact:true}).waitFor();
+    assert.equal(await app.evaluate(()=>globalThis.updateFixture.toasts.length),0);
+    assert.equal((await page.evaluate(()=>window.youngmini.getState())).state.agenda.notices.filter(n=>n.kind==='updates').length,1);
+    await portableDialog.getByRole('button',{name:'GitHub에서 받기 ↗',exact:true}).click();
     assert.equal(await app.evaluate(()=>globalThis.updateFixture.opened),`https://github.com/manig235/ETLAssistant/releases/download/windows-v${after}/youngmin-windows-x64-v${after}.zip`);
     console.log('PASS: actual app auto-check → durable update inbox → native toast dispatch/click → reviewed download, six-hour cache, one-day snooze/restart and opt-out; synthetic releases only.');
   }finally {if(app){let timer;await Promise.race([app.close().catch(()=>{}),new Promise(r=>{timer=setTimeout(()=>{app.process().kill();r();},3000);})]);clearTimeout(timer);}fs.rmSync(data,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
