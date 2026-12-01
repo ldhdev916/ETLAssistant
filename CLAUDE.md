@@ -329,6 +329,8 @@ OAuth·Drive API 없음. 라벨은 Drive 문서 제공자(`com.google.android.ap
 Kotlin 2.3.20 / compileSdk 36. AI 모델과 추론 강도는 `model/list`로 계정이 쓸 수 있는 것만 보여 주고(기본 "자동"),
 `thread/start|resume`의 `model`, `turn/start`의 `model`·`effort`로 전달한다. 목록에 없는 선택은 요청에서만 빼고 저장값은 건드리지 않는다.
 계정(플랜 포함)이 바뀌면 목록을 다시 받는다. `thread/resume`에 model을 넣는 것과 effort 적용 여부는 기기에서 아직 확인하지 못했다.
+**글꼴(2026-12-01)**: Montage가 넣는 Pretendard JP(한자·가나 포함 OTF 4개, APK 11.7MB)를 앱 `res/font/{regular,medium,semi_bold,bold}.otf`의 같은 이름 공식 Pretendard 1.3.9(한국어, SIL OFL 1.1, 수정 없음, npm·GitHub 릴리스 해시 일치)로 덮어쓴다(APK 4.2MB).
+세로 metric(unitsPerEm 2048, hhea 1950/-494/0)은 같다. 한자는 시스템 글꼴로 그려진다. Montage 버전을 올릴 때 글꼴 리소스 이름이 바뀌었는지 확인한다. Android 앱에는 오픈소스 고지 화면이 없다(글꼴 파일 name 표에 저작권·OFL 문구가 들어 있다).
 화면 모드(0.2.4부터)는 설정 → 기타에서 시스템 설정·라이트·다크로 선택한다(`AppAppearance`, 기본 시스템 설정). 0.2.5부터 채팅 상단의 해·달 버튼으로 현재 화면과 반대 모드를 바로 선택할 수 있으며, 설정의 시스템 설정 선택은 유지한다. 모든 액티비티는 `AppCompatActivity`이고 `AppCompatDelegate`로 기기 설정과 독립적으로 적용한다. Montage 색상은 Android 색상 리소스를 읽으므로 `DesignSystemTheme`의 불리언만 바꾸지 않는다.
 
 **말투(2026-11-21, 사용자 지시)**: 기본은 친근한 해요체로 고정한다("~입니다/~습니다" 금지, 짧고 담백, 이모지·감탄사·인사말 없음, 정확성 우선). 규칙은 AGENTS.md "말투" 절.
