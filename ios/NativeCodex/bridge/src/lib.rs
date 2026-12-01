@@ -255,6 +255,8 @@ async fn run(
         "code_mode_host",
         "multi_agent",
         "apps",
+        // 켜 두면 엔진을 켤 때마다 curated plugin 동기화로 api.github.com을 조회하고 codex-home에 사본을 쌓는다(앱은 plugin을 쓰지 않는다).
+        "plugins",
         "view_image",
         "apply_patch_freeform",
     ] {

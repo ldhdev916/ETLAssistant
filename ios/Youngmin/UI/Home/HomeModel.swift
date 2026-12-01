@@ -44,9 +44,24 @@ final class HomeModel {
     }
 
     /// 받아 둔 eTL 정보가 없거나 3시간보다 오래됐으면 뒤에서 새로 받는다("내 일정"과 같은 기준).
+    /// 앱을 열 때 알림 확인이 돌고 있으면 같은 조회를 또 보내지 않고 끝나기를 기다린 뒤, 그래도 오래됐으면
+    /// (알림 권한 없음·조회 실패 등) 직접 받는다. 확인은 공지를 이틀 치만 받으므로(`NotifyRunner.runCheck`),
+    /// 그 전에 받은 지 이틀이 넘었으면 "새 공지"(7일)를 채우려고 직접 받는다.
     func refreshIfStale() {
-        guard let input, HomeLogic.needsRefresh(input.hasToken, input.snapshot?.takenAt, Date().epochMilli) else { return }
-        refresh()
+        guard !loading, !DemoScheduleSeed.isActive, let input,
+              HomeLogic.needsRefresh(input.hasToken, input.snapshot?.takenAt, Date().epochMilli) else { return }
+        let before = input.snapshot?.takenAt
+        loading = true
+        error = nil
+        Task {
+            // 여기(다음 차례)에서 읽어 같은 때 활성화 관찰자가 적은 확인도 기다린다. 없거나 끝났으면 바로 넘어간다.
+            _ = await NotificationSync.activationCheck?.value
+            loading = false
+            reload()
+            let nowMs = Date().epochMilli
+            let gap = before.map { nowMs - $0 > 2 * 86_400_000 } ?? true
+            if let latest = self.input, gap || HomeLogic.needsRefresh(latest.hasToken, latest.snapshot?.takenAt, nowMs) { refresh() }
+        }
     }
 
     /// eTL 과제·공지(7일)를 새로 받아 "내 일정"과 같은 캐시에 저장한다. 시간표 캐시가 하루보다 오래됐으면 함께 받는다.

@@ -89,8 +89,25 @@ final class MyScheduleModel {
         CalendarSyncService.requestSync()
         loadCalendar()
         // 저장된 결과를 바로 보여 주고, 없거나 오래됐으면(3시간) 뒤에서 새로 받는다.
+        if isStale { refreshAfterCheck() }
+    }
+
+    private var isStale: Bool {
         let age = cached.map { SchedFormat.nowMs() - $0.takenAt }
-        if age == nil || age! > Self.STALE_MS { refresh() }
+        return age == nil || age! > Self.STALE_MS
+    }
+
+    /// 앱을 열 때 알림 확인이 돌고 있으면(알림을 눌러 바로 이 화면을 연 경우) 같은 조회를 또 보내지 않고 끝나기를 기다린 뒤,
+    /// 그래도 오래됐으면(알림 권한 없음·조회 실패 등) 직접 받는다(홈과 같다).
+    private func refreshAfterCheck() {
+        if loading || DemoScheduleSeed.isActive || SchedStores.token() == nil { return }
+        loading = true
+        Task {
+            _ = await NotificationSync.activationCheck?.value
+            loading = false
+            reload()
+            if isStale { refresh() }
+        }
     }
 
     func reload() {

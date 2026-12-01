@@ -73,13 +73,16 @@ enum AppWiring {
         dataChangedSubscription = EtlEvents.subscribe { event in
             if case .dataChanged = event { Task { await NotificationSync.replan() } }
         }
-        BackgroundRefresh.nextBriefAt = { NotificationSync.nextBriefSlot() }
+        BackgroundRefresh.nextBriefAt = { NotificationSync.briefSlotToPrefetch() }
         LocalNotifications.shared.onOpen = { info, action in NotificationSync.open(info, action: action, app: app) }
         // 앱이 앞에 있을 때 뜬 예약 알림도 알림 기록에 남긴다.
         LocalNotifications.shared.onPresent = { Task { await NotificationSync.reconcile() } }
         SettingsHooks.briefNow = { await NotificationSync.briefNow() }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            Task { await NotificationSync.onActivate() }
+            let due = NotificationSync.checkDue()
+            let task = Task { await NotificationSync.onActivate() }
+            // 확인을 돌릴 차례면 홈·내 일정이 이것을 기다리도록 바로(화면이 판정하기 전에) 적어 둔다.
+            if due { NotificationSync.activationCheck = task }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             BackgroundRefresh.schedule()
@@ -135,6 +138,13 @@ enum NotificationSync {
     /// 다음 브리핑 예정 시각(백그라운드 갱신을 그 전에 요청한다).
     static func nextBriefSlot(now: Date = Date()) -> Date? {
         BriefForecast.upcomingSlots(stores.settings.load(), now, .current).first
+    }
+
+    /// 백그라운드 갱신을 앞당겨 요청할 브리핑 시각. 그 시각의 브리핑을 이미 새로 받아 뒀으면 nil(평소 1시간 규칙):
+    /// 브리핑 30분 전부터 매 갱신이 60초 뒤를 다시 요청해 eTL을 되풀이해 조회하지 않게 한다.
+    static func briefSlotToPrefetch(now: Date = Date()) -> Date? {
+        guard let slot = nextBriefSlot(now: now) else { return nil }
+        return freshBrief()?.at == slot.epochMilli ? nil : slot
     }
 
     // MARK: 예약해 둔 알림 정리
@@ -271,17 +281,26 @@ enum NotificationSync {
     /// 앱이 앞으로 올 때: 마지막 확인이 1시간(안드로이드 주기)보다 오래됐으면 확인(백그라운드 갱신은 iOS가 미루거나 건너뛸 수 있다),
     /// 아니면 브리핑이 가까울 때 새 브리핑을 받아 두고 예약을 다시 맞춘다.
     static func onActivate(now: Date = Date()) async {
-        let settings = stores.settings.load()
-        let token = AppStores.tokens.load()
-        let stale = now.epochMilli - stores.state.load().lastCheckAt >= Int64(NotifySettings.CHECK_INTERVAL_HOURS) * 3_600_000
-        if settings.needsPeriodicCheck, let token, !token.isEmpty, stale {
+        if checkDue(now: now) {
             await check(now: now)
             return
         }
+        let token = AppStores.tokens.load()
         if await isGranted() { await prefetchBrief(now: now, token: token) }
         await MealSync.refreshIfNeeded(now: now)
         await replan(now: now)
     }
+
+    /// 앱이 앞으로 올 때 확인을 돌릴 차례인가(마지막 확인이 1시간보다 오래됨).
+    static func checkDue(now: Date = Date()) -> Bool {
+        guard stores.settings.load().needsPeriodicCheck, let token = AppStores.tokens.load(), !token.isEmpty else { return false }
+        return now.epochMilli - stores.state.load().lastCheckAt >= Int64(NotifySettings.CHECK_INTERVAL_HOURS) * 3_600_000
+    }
+
+    /// 앱이 앞으로 올 때 시작한 확인(`onActivate`, 확인할 차례였을 때만). 홈·내 일정은 같은 eTL 조회를 또 보내지 않고
+    /// 이것이 끝나기를 기다린 뒤 그래도 오래됐으면 직접 받는다. 끝난 뒤에도 지우지 않는다(기다리면 바로 끝난다).
+    /// 메인 스레드에서만 읽고 쓴다(활성화 관찰자·화면 모델).
+    nonisolated(unsafe) static var activationCheck: Task<Void, Never>?
 
     /// 설정의 "브리핑 미리 보내기"(안드로이드 `BriefWorker` 1회 실행).
     static func briefNow() async {

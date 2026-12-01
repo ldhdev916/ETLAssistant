@@ -7,6 +7,7 @@ import Foundation
 enum BackgroundRefresh {
     static let checkTaskId = "io.github.manig235.youngmini.check"
     /// 다음 정기 브리핑 시각(앱 시작 때 채운다). 그 시각 [briefLead] 전쯤 확인을 요청해 예약 브리핑을 새 정보로 바꾼다.
+    /// 그 브리핑을 이미 새로 받아 뒀으면 nil이라 평소 1시간 규칙을 쓴다(`NotificationSync.briefSlotToPrefetch`).
     nonisolated(unsafe) static var nextBriefAt: (@Sendable () -> Date?)?
     static let briefLead: TimeInterval = 30 * 60
 
@@ -17,6 +18,7 @@ enum BackgroundRefresh {
             schedule()
             let job = Task {
                 let ok = await work()
+                schedule() // 이번 확인이 브리핑을 새로 받아 뒀으면 앞당긴 요청(60초 뒤)을 평소 규칙으로 바꾼다
                 task.setTaskCompleted(success: ok)
             }
             task.expirationHandler = { job.cancel() }

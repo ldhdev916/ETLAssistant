@@ -1,5 +1,6 @@
 import ChatKit
 import Foundation
+import UIKit
 
 /// AI 비서 인증 상태(Kotlin `CodexSession`의 계정·로그인 부분을 iOS 방식으로).
 /// 기본은 "ChatGPT로 계속하기"(SIWC, 루프백 수신기 + 앱 안 브라우저 시트), 예비는 OpenAI API 키.
@@ -39,6 +40,19 @@ final class AssistantAuth {
         chatGPT = ChatGPTAuthProvider(secrets: secrets, settings: store)
         apiKey = APIKeyAuthProvider(secrets: secrets)
         if settings.authMode == ChatSettings.AUTH_API_KEY, apiKey.hasKey { account = AccountInfo(.apiKey) }
+        // 계정 확인(= 앱 안 Codex 엔진 켜기)은 앱이 처음 화면에 올라올 때 한 번 한다. 백그라운드 갱신으로 화면 없이 뜬 실행은
+        // eTL 확인만 하므로 엔진을 켜지 않는다. 이미 화면이 떠 있을 때 만들어지면(데이터 고르기 뒤) 채팅·안내 화면이 스스로 확인한다.
+        activation = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.firstActivation() }
+        }
+    }
+
+    @ObservationIgnored private var activation: NSObjectProtocol?
+
+    private func firstActivation() {
+        guard let observer = activation else { return }
+        NotificationCenter.default.removeObserver(observer)
+        activation = nil
         Task { await refreshAccount() }
     }
 

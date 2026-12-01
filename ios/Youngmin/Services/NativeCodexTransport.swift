@@ -9,7 +9,7 @@ actor NativeCodexTransport: CodexTransport {
     private let continuation: AsyncStream<ChatJSON>.Continuation
     private var handle: UInt64 = 0
     private var polling: Task<Void, Never>?
-    /// 비어 있으면 20ms → 최대 250ms로 늘린다(예전에는 늘 20ms, `CodexPollBackoff`).
+    /// 비어 있으면 20ms → 최대 250ms로 늘리고, 10초 넘게 비면 1초(예전에는 늘 20ms, `CodexPollBackoff`).
     private var backoff = CodexPollBackoff()
 
     init() {

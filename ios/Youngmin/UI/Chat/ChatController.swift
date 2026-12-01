@@ -193,6 +193,8 @@ final class ChatController {
     func refreshEnvironment() async {
         hasEtlToken = AppStores.tokens.hasToken()
         notifyStatus = await LocalNotifications.shared.authorizationStatus()
+        // 화면 없이 뜬 실행(백그라운드 갱신)이 화면을 만들어도 Codex 엔진은 켜지 않는다. 앞으로 오면(.active) 다시 불린다.
+        guard UIApplication.shared.applicationState != .background else { return }
         await auth.refreshAccount()
         await purgeNativeThreads()
         scrollToBottomToken &+= 1

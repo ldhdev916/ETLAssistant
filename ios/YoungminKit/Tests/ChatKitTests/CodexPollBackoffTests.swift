@@ -33,4 +33,40 @@ import Testing
         }
         #expect(polls <= 45) // 예전 20ms 고정이면 500번
     }
+
+    @Test func afterTenQuietSecondsWaitsOneSecond() {
+        var b = CodexPollBackoff()
+        var elapsed: UInt64 = 0
+        while elapsed < CodexPollBackoff.slowAfterNanos {
+            let wait = b.next(received: false)
+            #expect(wait <= CodexPollBackoff.maxNanos) // 10초 전에는 지금 규칙 그대로
+            elapsed += wait
+        }
+        #expect(b.next(received: false) == CodexPollBackoff.slowNanos)
+        #expect(b.next(received: false) == CodexPollBackoff.slowNanos)
+    }
+
+    @Test func receivingOrSendingAfterTheSlowPhaseGoesBackToShortest() {
+        var b = CodexPollBackoff()
+        for _ in 0..<60 { _ = b.next(received: false) } // 약 14초
+        #expect(b.nanos == CodexPollBackoff.slowNanos)
+        #expect(b.next(received: true) == CodexPollBackoff.minNanos)
+        #expect(b.next(received: false) == 40_000_000) // 다시 10초가 지나야 1초로
+        for _ in 0..<60 { _ = b.next(received: false) }
+        b.reset()
+        #expect(b.nanos == CodexPollBackoff.minNanos)
+        #expect(b.next(received: false) == 40_000_000)
+    }
+
+    @Test func idlePollingIsAboutOnceASecondAfterTenSeconds() {
+        var b = CodexPollBackoff()
+        var elapsed: UInt64 = 0
+        var polls = 0
+        // 아무것도 오지 않는 1분: 처음 10초 약 42번 + 나머지 50초 약 50번(250ms 고정이면 240번)
+        while elapsed < 60_000_000_000 {
+            elapsed += b.next(received: false)
+            polls += 1
+        }
+        #expect(polls <= 95)
+    }
 }
