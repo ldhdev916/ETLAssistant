@@ -20,7 +20,10 @@ eTL 도구(읽기 전용)를 Codex가 호출해서, 학생이 폰에서 비서�
 - **Codex는 채팅 화면이 열려 있을 때만 실행한다.** 마지막 화면이 떨어지면 그 자리에서 멈춘다(턴·로그인 중이면 끝날 때, 여러 대화가 답하는 중이면 모두 끝날 때; 2분 타이머는 삼성 앱 얼림 때문에 돌지 않아 2026-11-22에 뺐다).
   **0.3.4~0.4.1 배터리 버그(2026-12-01 수정, 0.4.2)**: 정리(`teardown`) 끝의 `turnsChanged()`가 다시 멈춤을 요청해 정리 → 멈춤 요청 → 정리가 끝없이 돌았다(채팅을 한 번 닫으면 프로세스가 죽을 때까지 메인·`codex-session` 스레드가 CPU 약 1.5코어, S22 실측 60초에 CPU 90초).
   판정은 `codex/IdleStop`(이미 멈췄으면 다시 정리 안 함, 답하던 대화가 실제로 끝났을 때만 멈춤 요청), 흐름 시험은 `IdleStopTest`. 멈춤·정리 경로를 고칠 때는 이 시험에 시나리오를 더한다.
-  iOS에는 같은 반복이 없다(자동 정지 없음). 대신 앱 안 Codex 엔진을 20ms마다 꺼내 보던 것을 비어 있으면 최대 250ms로 늘린다(`ChatKit/CodexPollBackoff`).
+  iOS에는 같은 반복이 없다(자동 정지 없음). 대신 앱 안 Codex 엔진을 20ms마다 꺼내 보던 것을 비어 있으면 최대 250ms, 10초 넘게 비면 1초로 늘린다(`ChatKit/CodexPollBackoff`).
+  iOS 엔진은 화면이 처음 앞으로 올 때 켠다(2026-12-01): 백그라운드 갱신으로 화면 없이 뜬 실행은 eTL 확인만 하므로 계정 확인(`AssistantAuth`·`ChatController.refreshEnvironment`)을 하지 않는다. 브리핑을 이미 미리 받았으면 갱신을 60초 뒤로 앞당기지 않고(`NotificationSync.briefSlotToPrefetch`), 앱을 열 때 홈·내 일정은 도는 확인(`activationCheck`)을 기다려 eTL을 두 번 조회하지 않는다. 답변 중 QuickJS 1ms 깨어남(`NativeCodex/javascript/src/quickjs.rs`)은 남아 있다. CI 빌드·기기 확인 전.
+  **홈만 볼 때는 켜지 않는다(2026-12-01, 0.4.4, 사용자 결정)**: 켜져 있는 동안 app-server가 4분 30초마다 모델 목록 약 0.8MB를 받기 때문에(고정 바이너리 동작, S908N 실측 시간당 약 10MB), 채팅 액티비티가 홈을 보이는 동안에는 `ensureStarted()`를 부르지 않고 대화를 열 때(`showChat()`, 대화가 보이는 `onStart`) 켠다. 화면은 그대로 붙인다(`attach`). 한 번 켜면 홈으로 돌아가도 멈추지 않는다.
+  켜지는 동안(STARTING) 누른 보내기는 버리지 않고 준비되면 보낸다(`ChatLogic.queuedSend`, 토스트 "비서가 준비되면 보낼게요"; 다른 대화·홈으로 가거나 시작에 실패하면 버리고 글은 입력창에 남음). `restart()`와 자동 정지 직후 재시작은 Codex가 필요한 화면이 붙어 있을 때만 다시 띄운다(`IdleStop.needsCodex`: 설정·안내 화면이거나 대화를 보이는 채팅 화면; 예전에는 화면이 없어도 띄워 아무도 멈추지 않았다). 기기 확인 전.
   마감·수업·직접 지정 알림은 Codex 없이 AlarmManager 수신기에서 저장된 정보로 보내고, 새 eTL 정보 확인·공지·브리핑은 WorkManager로 처리한다.
   실행 중에는 포그라운드 서비스로 앱을 살려 둔다(백그라운드에서는 앱의 DNS가 막힌다).
 - **진짜 VM(AVF, QEMU)은 쓰지 않는다**: AVF는 일반 앱에 권한이 없고, QEMU는 너무 무겁다.
@@ -78,6 +81,7 @@ eTL 도구(읽기 전용)를 Codex가 호출해서, 학생이 폰에서 비서�
 - `CODEX_HOME/config.toml`의 `[mcp_servers.etl]`에 `url`, `bearer_token_env_var`(비밀값은 환경변수로만), `default_tools_approval_mode = "approve"`.
 - **ChatGPT 계정의 커넥터(`codex_apps`, Gmail 등 140여 개 도구)가 자동으로 붙는다. `[features] apps = false`로 끈다.**
   신뢰할 수 없는 eTL 본문이 그 도구를 건드리지 못하게 하려는 것이다.
+- **`[features] plugins = false`(2026-12-01, 0.4.4)**: 켜 두면 Codex가 시작할 때마다 curated plugin 동기화로 `api.github.com`을 조회하고 codex-home에 plugin 사본(x86_64 같은 버전 실측 87MB)을 쌓는다. 앱은 plugin을 쓰지 않는다(config의 `[mcp_servers.etl]`·모델 목록은 그대로임을 같은 버전 app-server로 확인). iOS 브리지(`ios/NativeCodex/bridge/src/lib.rs`)에도 같은 키를 껐고 Windows는 원래 꺼져 있다. 이미 쌓인 사본은 지우지 않는다.
 - 스레드는 `approvalPolicy: "never"`, `sandbox: "read-only"`로 시작한다. 시험에서 승인 요청은 한 번도 오지 않았다.
 
 **배포 전 보안 보강(2026-11-24)**
@@ -302,6 +306,8 @@ OAuth·Drive API 없음. 라벨은 Drive 문서 제공자(`com.google.android.ap
 채팅 화면으로는 무작위 키만 넘기고 내용은 메모리(`ShareInbox`)에 둔다(exported 채팅 화면이 엑스트라의 첨부 경로를 믿지 않게). 첫 설정 전이면 버리고 안내로 보낸다.
 파일 카드는 누르면 열기, 카드 바깥 오른쪽에는 텍스트 없는 공유 아이콘만 표시(2026-11-24 사용자 요청). 기존 열기 · 공유 · 드라이브에 저장 버튼 행은 제거했고, Drive 저장도 시스템 공유 목록에서 고른다. 사진 썸네일은 기존처럼 길게 눌러 공유하고, 지워진 파일이면 다시 받기.
 비서가 읽으려고 받은 파일(`save_to_phone=false`, `referenceOnly`)과 PDF 쪽 미리보기는 "참고 자료 N개" 아래 기본 접힘으로 표시한다. 펼치면 기존 파일 카드·미리보기로 열 수 있다. 사용자가 요청한 다운로드·생성 파일은 바로 보인다. 분류는 대화 JSON에 저장하며 옛 기록은 폰 사본 없는 파일과 쪽 미리보기를 참고 자료로 본다.
+
+**백그라운드 낭비 줄이기(2026-12-01, 0.4.4)**: 캘린더 콘텐츠 URI 트리거 작업(`CalendarWatch.workNeeded`)은 "자동으로 넣기"가 켜져 있을 때만 건다("내 캘린더 일정 보기"만 켜면 떠 있는 프로세스의 관찰자만). 학식 미리 받기 작업은 실패해도 WorkManager 재시도를 하지 않는다(30분 시도 간격 규칙 때문에 재시도가 아무것도 받지 않았다). 성적 파일은 다시 받아도 같은 실패(너무 큼·형식 아님·엑셀 해석 실패, `GradeFiles.permanentFailure`)면 처리 표시를 해 확인 때마다 다시 받지 않는다(연결·HTTP·잠금·찾지 못함은 계속 다시 시도). 알람 후속 전체 확인(`DeadlineAlarm.onFired`의 manual)은 "등록할 공지"·위젯·내 일정 캐시도 갱신하므로 그대로 뒀고, 위젯 `updatePeriodMillis`(1시간)도 안전망으로 그대로 둔다(사용자 결정).
 
 **Phase 4: 첫 실행 안내 — 구현됨.** Montage(Compose) 기반. 환영 → eTL 토큰(실제로 접속해 확인한 뒤 저장) → ChatGPT 로그인
 (브라우저 기본, 코드 방식은 브라우저가 안 될 때만 예비로 노출, 로그인된 상태에서 계정 전환 가능) → 알림 → 완료(추천 질문).
