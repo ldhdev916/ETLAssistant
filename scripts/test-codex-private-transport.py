@@ -3,7 +3,10 @@
 
 No user credentials are read and no OpenAI request is made. A new CODEX_HOME is
 used, and the model turn executes actual JavaScript in the renamed child helper.
-Run with --codex and --host pointing to the original v0.170.0 x86_64 binaries.
+Run with --codex pointing to the original v0.170.0 x86_64 standalone app server
+(codex-app-server-x86_64-unknown-linux-musl) and --host to its code-mode host.
+The launch arguments are read from CodexConfig.APP_SERVER_ARGS so the test runs
+exactly what the Android app runs.
 """
 
 import argparse
@@ -12,11 +15,25 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import subprocess
 import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+def app_server_args():
+    """CodexConfig.APP_SERVER_ARGS from the app source: only plain string literals are accepted."""
+    source = (Path(__file__).resolve().parent.parent
+              / "app/src/main/java/kr/snu/etlassistant/etl/EtlService.kt").read_text()
+    match = re.search(r"val APP_SERVER_ARGS: List<String> = listOf\(([^)]*)\)", source)
+    literal = r'\s*"[^"\\$]*"\s*'
+    if not match or not re.fullmatch(f"{literal}(,{literal})*,?\\s*", match.group(1)):
+        raise AssertionError("cannot read CodexConfig.APP_SERVER_ARGS")
+    args = re.findall(r'"([^"\\$]*)"', match.group(1))
+    assert "app-server" not in args and "--enable" not in args, args
+    return args
 
 
 def main(codex, host):
@@ -40,6 +57,7 @@ def main(codex, host):
         runtime.prepare(codex, host, binary_dir, metadata)
         receipt = json.loads(metadata.read_text())
         assert receipt["architecture"] == "x86_64", "run the live integration test on Linux x86_64"
+        assert receipt["upstream_codex_binary"] == "codex-app-server-x86_64-unknown-linux-musl", receipt
         assert runtime.sha256(Path(codex).read_bytes()) == original_hash
         assert runtime.sha256(Path(host).read_bytes()) == host_hash
         assert receipt["packaged_codex_sha256"] == runtime.sha256((binary_dir / "libcodex.so").read_bytes())
@@ -114,7 +132,7 @@ stream_max_retries = 0
         environment = {key: value for key, value in os.environ.items() if key in ("PATH", "LANG")}
         environment["CODEX_HOME"] = str(codex_home)
         process = subprocess.Popen(
-            [str(binary_dir / "libcodex.so"), "app-server", "--listen", "stdio://", "--enable", "code_mode_host"],
+            [str(binary_dir / "libcodex.so"), *app_server_args()],
             cwd=root, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         messages = queue.Queue()

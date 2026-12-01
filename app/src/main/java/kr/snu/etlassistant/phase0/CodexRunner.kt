@@ -119,7 +119,7 @@ object CodexRunner {
 
     /**
      * 환경변수, 프록시, CA 번들, eTL MCP 서버, config.toml까지 준비하고 시작 직전의 [ProcessBuilder]를 돌려준다.
-     * 개발 화면(exec, login 등)과 채팅 세션(app-server)이 같이 쓴다.
+     * 넣은 바이너리는 단독 app-server라서 login·exec 같은 전체 CLI 하위 명령은 없다([appServerArgs]만 쓴다).
      */
     fun prepare(args: List<String>, opts: Options, label: String? = null): Prepared? {
         // Never start a process while an old plaintext credential file remains unmanaged.
@@ -219,11 +219,11 @@ object CodexRunner {
     }
 
     /**
+     * 단독 app-server를 stdio로 띄운다([CodexConfig.APP_SERVER_ARGS]).
      * 기본 provider가 sibling libcodex-modehost.so를 grpc+stdio 파이프로 직접 실행·종료한다.
      * 빌드가 검증한 동일 길이 ELF 경로 치환을 쓴다. 다른 앱에 노출되는 TCP fallback은 없다.
      */
-    fun appServerArgs(): List<String> =
-        listOf("app-server", "--listen", "stdio://", "--enable", "code_mode_host")
+    fun appServerArgs(): List<String> = CodexConfig.APP_SERVER_ARGS
 
     fun pump(stream: InputStream, tag: String) {
         readerThread(stream, tag, AtomicBoolean(true))

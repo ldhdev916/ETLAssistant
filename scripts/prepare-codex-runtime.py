@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Prepare the pinned runtime without changing downloaded upstream binaries.
 
+The pinned Codex binary is the release's standalone `codex-app-server-<target>`
+(not the full `codex-<target>` CLI), because the app only runs the app server.
 The upstream helper basename and Android-compatible basename are both 20 bytes.
 Only their occurrences in the ELF .rodata section change; Rust string lengths,
 addresses, instructions, and file size stay intact. Unknown inputs fail closed.
@@ -22,16 +24,18 @@ PINS = {
     183: {  # ELF EM_AARCH64, Android release runtime
         "architecture": "aarch64",
         "elf_type": 2,
-        "codex_sha256": "6a95492ca9d85ee76bd9fc5a4d8f72dd98a6130d1bb409bcfc50e61573106616",
+        "codex_binary": "codex-app-server-aarch64-unknown-linux-musl",
+        "codex_sha256": "5dae3171196817103e65debf4f0696886dfa6e54fe3be197a191403ca3c0eaf2",
         "host_sha256": "3c0e282eab51c572b4494f94cf20a7ddbaebcacf82408d36438eaa7f62891042",
-        "offsets": [228692874, 230646580, 232374738],
+        "offsets": [177120908, 179847030],
     },
     62: {  # ELF EM_X86_64, same release used for local transport integration tests
         "architecture": "x86_64",
         "elf_type": 3,
-        "codex_sha256": "880819aab735adcf16f36cd628940b9f1e652a36c01d10a5d32f83cc84902971",
+        "codex_binary": "codex-app-server-x86_64-unknown-linux-musl",
+        "codex_sha256": "4fc029860999ffbe6944392be4a3b6e4fdce957524c13bba6a34ecc90a23e141",
         "host_sha256": "ffc1ad7023864bfc209c408887d6834a8f644201eff4432fb9558b7f1c40e9dc",
-        "offsets": [238987, 2657768],
+        "offsets": [204750, 3269027],
     },
 }
 
@@ -72,7 +76,10 @@ def rodata_range(data):
 def patch_codex(data):
     pin = PINS.get(machine(data))
     if pin is None or struct.unpack_from("<H", data, 16)[0] != pin["elf_type"] or sha256(data) != pin["codex_sha256"]:
-        raise ValueError("Codex binary differs from the pinned upstream SHA-256; review/update the patch before upgrading")
+        raise ValueError(
+            "Codex binary differs from the pinned codex-app-server SHA-256. A checkout that still holds "
+            "the earlier full Codex CLI must re-run scripts/fetch-codex.sh; when upgrading Codex, "
+            "review/update the patch and pins first")
     start, end = rodata_range(data)
     offsets = []
     cursor = 0
@@ -120,6 +127,7 @@ def prepare(codex, host, destination, metadata, android_only=False):
         "version": VERSION,
         "architecture": pin["architecture"],
         "transport": "grpc+stdio://",
+        "upstream_codex_binary": pin["codex_binary"],
         "upstream_codex_sha256": sha256(original),
         "packaged_codex_sha256": sha256(patched),
         "upstream_host_sha256": sha256(helper),

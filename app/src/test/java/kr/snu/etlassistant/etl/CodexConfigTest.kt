@@ -38,10 +38,15 @@ class CodexConfigTest {
     @Test fun codexNeverPersistsCredentials() {
         val top = CodexConfig.toml(4321).lines().takeWhile { !it.startsWith("[") }
         assertTrue(top.contains("cli_auth_credentials_store = \"ephemeral\""))
-        for (command in listOf("app-server", "login", "exec")) {
-            val args = CodexConfig.secureArgs(listOf(command, "-c", "cli_auth_credentials_store=\"file\""))
-            assertEquals(listOf("-c", "cli_auth_credentials_store=\"ephemeral\""), args.takeLast(2))
-        }
+        val args = CodexConfig.secureArgs(CodexConfig.APP_SERVER_ARGS + listOf("-c", "cli_auth_credentials_store=\"file\""))
+        assertEquals(listOf("-c", "cli_auth_credentials_store=\"ephemeral\""), args.takeLast(2))
+    }
+
+    /** 단독 app-server에는 하위 명령과 `--enable`이 없다. 붙이면 clap이 인자 오류로 바로 끝낸다. */
+    @Test fun standaloneAppServerArgs() {
+        assertEquals(listOf("--listen", "stdio://", "-c", "features.code_mode_host=true"), CodexConfig.APP_SERVER_ARGS)
+        assertFalse(CodexConfig.APP_SERVER_ARGS.contains("app-server"))
+        assertFalse(CodexConfig.APP_SERVER_ARGS.contains("--enable"))
     }
 
     @Test fun eachTableOnce() {

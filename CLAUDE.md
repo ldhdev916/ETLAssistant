@@ -31,7 +31,9 @@ eTL 도구(읽기 전용)를 Codex가 호출해서, 학생이 폰에서 비서�
 상세 기록은 `docs/phase0-log.md`, `docs/phase1-log.md`, `docs/auth-design.md`.
 
 **실행**
-- 공식 바이너리는 `codex-aarch64-unknown-linux-musl`(GitHub releases)이고, 정적 비-PIE ELF(e_type 2)다.
+- 앱에 넣는 공식 바이너리는 같은 릴리스의 단독 app-server `codex-app-server-aarch64-unknown-linux-musl`(2026-12-01부터, 압축 해제 218MiB)이고, 정적 비-PIE ELF(e_type 2)다.
+  전체 CLI `codex-aarch64-unknown-linux-musl`(280MiB)은 app-server만 쓰는 앱에 필요 없어 뺐다(APK 약 27MB 감소). 단독 바이너리에는 login·exec 같은 하위 명령이 없다.
+  **크기를 더 줄이려고 Codex를 직접 빌드하지 않는다(2026-12-01 사용자 결정, "불안하다")**: 공식 릴리스 바이너리를 SHA 확인 후 그대로 쓴다(크기 우선 설정으로 다시 빌드하면 20~40MB 더 줄 수 있다는 추정은 있었다).
 - Termux에서는 termux-exec의 링커가 정적 ELF를 못 다뤄 `unexpected e_type: 2`가 났다(그래서 Termux는 쓰지 않는다).
 - **`nativeLibraryDir`에 `libcodex.so`로 넣고 `ProcessBuilder`로 직접 실행하면 된다(검증됨).** `build.gradle`은
   `useLegacyPackaging = true`. 바이너리는 저장소에 커밋하지 않고 `scripts/fetch-codex.sh`로 받는다(sha256 검증).
@@ -66,9 +68,11 @@ eTL 도구(읽기 전용)를 Codex가 호출해서, 학생이 폰에서 비서�
   호출하려면 **code-mode host**(`codex-code-mode-host`, 릴리스의 별도 자산)가 필요하다.
 - Android는 `lib*.so`만 추출하므로 빌드 시 고정 SHA의 Codex ELF `.rodata`에 있는 helper 이름을 같은 길이의 `libcodex-modehost.so`로
   바꾼다. `scripts/prepare-codex-runtime.py`가 원본 hash·아키텍처·offset을 검증하고 generated jni에만 쓴다. 다운로드 원본은 보존한다.
-- **`codex app-server --listen stdio:// --enable code_mode_host`를 쓴다.** Codex가 sibling helper를 `grpc+stdio://` 파이프로 직접 실행한다.
-  code-mode용 TCP 포트·외부 host URL·TCP fallback은 없다. APK `assets/codex-runtime.json`에 변경 전후 hash를 남긴다.
-  Codex 업그레이드는 patch pin과 프로토콜 통합 테스트를 함께 갱신해야 한다. `exec`는 개발용 시험에만 쓴다.
+- **`libcodex.so --listen stdio:// -c features.code_mode_host=true`로 띄운다(`CodexConfig.APP_SERVER_ARGS`).** 단독 app-server에는 `app-server` 하위 명령과 `--enable`이 없고,
+  전체 CLI의 `--enable code_mode_host`가 이 `-c`와 같다. Codex가 sibling helper를 `grpc+stdio://` 파이프로 직접 실행한다.
+  code-mode용 TCP 포트·외부 host URL·TCP fallback은 없다. APK `assets/codex-runtime.json`에 원본 바이너리 이름과 변경 전후 hash를 남긴다.
+  Codex 업그레이드는 patch pin과 프로토콜 통합 테스트(`scripts/test-codex-private-transport.py`, x86_64 app-server)를 함께 갱신해야 한다.
+  옛 전체 CLI를 받아 둔 체크아웃은 빌드가 SHA 불일치로 멈추므로 `scripts/fetch-codex.sh`를 다시 돌린다. Windows(`desktop/`)는 그대로 전체 `codex.exe`를 쓴다.
 
 **MCP와 앱 커넥터**
 - `CODEX_HOME/config.toml`의 `[mcp_servers.etl]`에 `url`, `bearer_token_env_var`(비밀값은 환경변수로만), `default_tools_approval_mode = "approve"`.

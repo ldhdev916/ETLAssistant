@@ -41,7 +41,15 @@ object CodexConfig {
 
     const val SECRET_ENV = "ETL_MCP_SECRET"
 
-    /** CLI overrides also cover project config and every developer-screen command. */
+    /**
+     * 앱에 넣는 공식 단독 app-server(`codex-app-server-aarch64-unknown-linux-musl`)의 실행 인자.
+     * 단독 바이너리에는 `app-server` 하위 명령과 `--enable`이 없다. 전체 CLI의 `--enable code_mode_host`는
+     * `-c features.code_mode_host=true`와 같으므로 그것을 넘긴다. code-mode host는 Codex가 sibling
+     * `libcodex-modehost.so`를 grpc+stdio 파이프로 직접 실행한다. scripts/test-codex-private-transport.py가 이 목록을 그대로 읽는다.
+     */
+    val APP_SERVER_ARGS: List<String> = listOf("--listen", "stdio://", "-c", "features.code_mode_host=true")
+
+    /** CLI overrides also cover project config. */
     fun secureArgs(args: List<String>): List<String> = args + listOf(
         "-c", "cli_auth_credentials_store=\"ephemeral\"",
     )

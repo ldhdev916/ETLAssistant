@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Phase 0: 공식 Codex CLI(aarch64-unknown-linux-musl)와 CA 번들을 받아 앱 소스 트리에 넣는다.
-# 두 파일 모두 .gitignore 대상이다(저장소에 커밋하지 않는다).
+# 공식 Codex app-server 단독 바이너리(codex-app-server-aarch64-unknown-linux-musl), code-mode host, CA 번들을
+# 받아 앱 소스 트리에 넣는다. 모두 .gitignore 대상이다(저장소에 커밋하지 않는다).
+# 앱은 `app-server`만 실행하므로 전체 CLI(codex-aarch64-unknown-linux-musl, 압축 해제 280MiB) 대신
+# 같은 릴리스의 단독 app-server(218MiB)를 받는다. 파일 이름은 그대로 libcodex.so다.
 #
 #   CODEX_VERSION=rust-v0.170.0 scripts/fetch-codex.sh
 #
@@ -36,10 +38,11 @@ curl -fsSL --retry 3 -H "Accept: application/vnd.github+json" "${API_AUTH[@]}" \
   "https://api.github.com/repos/$REPO/releases/tags/$CODEX_VERSION" -o "$WORK/release.json"
 
 # zstd가 있으면 더 작은 .zst(단일 파일 압축)를, 없으면 .tar.gz를 쓴다.
+BIN_NAME="codex-app-server-$TARGET"
 if command -v zstd >/dev/null; then
-  ASSET="codex-$TARGET.zst"
+  ASSET="$BIN_NAME.zst"
 else
-  ASSET="codex-$TARGET.tar.gz"
+  ASSET="$BIN_NAME.tar.gz"
 fi
 
 read -r URL DIGEST < <(python3 -I - "$WORK/release.json" "$ASSET" <<'PY'
@@ -73,12 +76,12 @@ fi
 
 mkdir -p "$WORK/x"
 case "$ASSET" in
-  *.zst)    zstd -q -d "$WORK/dl/$ASSET" -o "$WORK/x/codex-$TARGET" ;;
+  *.zst)    zstd -q -d "$WORK/dl/$ASSET" -o "$WORK/x/$BIN_NAME" ;;
   *.tar.gz) tar -xzf "$WORK/dl/$ASSET" -C "$WORK/x" ;;
 esac
 
-BIN="$(find "$WORK/x" -type f -name "codex*" | head -n1)"
-[[ -n "$BIN" ]] || { echo "압축 해제 결과에서 codex 바이너리를 찾지 못했습니다." >&2; exit 1; }
+BIN="$WORK/x/$BIN_NAME"
+[[ -f "$BIN" ]] || { echo "압축 해제 결과에서 $BIN_NAME을 찾지 못했습니다." >&2; exit 1; }
 
 INFO="$(file -b "$BIN")"
 echo "file: $INFO"

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
 import android.os.Bundle
+import kr.snu.etlassistant.etl.CodexConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -98,7 +99,7 @@ private object PrivateCodeModeSmoke {
             // Android's public Process API has no pid(). The fixed shell prints its PID and then
             // execs Codex in the same process, without interpolating any arguments or secrets.
             val pb = ProcessBuilder("/system/bin/sh", "-c", "echo CODEX_SMOKE_PID=\$\$ >&2; exec \"\$@\"", "private-stdio-smoke",
-                bin.path, "app-server", "--listen", "stdio://", "--enable", "code_mode_host").directory(root)
+                bin.path, *CodexConfig.APP_SERVER_ARGS.toTypedArray()).directory(root)
             pb.environment().apply {
                 clear()
                 put("CODEX_HOME", home.path)
