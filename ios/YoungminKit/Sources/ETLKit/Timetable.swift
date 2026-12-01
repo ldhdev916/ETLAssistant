@@ -55,7 +55,8 @@ public enum TimetableLogic {
         public var courses: [CourseMeetings]
         public var errors: [String]
         public var metadataVersion: Int
-        public init(_ ids: String, _ fetchedAt: Int64, _ courses: [CourseMeetings], _ errors: [String], metadataVersion: Int = 2) {
+        /// 3: 취소된 조회가 "수강편람 연결 실패"로 저장된 캐시(2026-12-02 수정 전)를 한 번 버린다.
+        public init(_ ids: String, _ fetchedAt: Int64, _ courses: [CourseMeetings], _ errors: [String], metadataVersion: Int = 3) {
             self.ids = ids
             self.fetchedAt = fetchedAt
             self.courses = courses
@@ -877,7 +878,7 @@ public enum Timetable {
         let list = EtlLogic.currentCourses(try await etl.getAll("/api/v1/courses?enrollment_state=active&include[]=term&include[]=syllabus_body&per_page=100"))
         let ids = list.map { $0.optLong("id") }.sorted().map(String.init).joined(separator: ",")
         let cached = store.loadCatalog()
-        if !force, let cached, cached.metadataVersion >= 2, cached.ids == ids, nowMs >= cached.fetchedAt, nowMs - cached.fetchedAt < CACHE_MS {
+        if !force, let cached, cached.metadataVersion >= 3, cached.ids == ids, nowMs >= cached.fetchedAt, nowMs - cached.fetchedAt < CACHE_MS {
             return store.withCustom(cached)!
         }
 

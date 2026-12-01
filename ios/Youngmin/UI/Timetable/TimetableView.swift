@@ -20,7 +20,7 @@ final class TimetableModel {
         if DemoScheduleSeed.isActive { return }
         let cached = SchedStores.timetable.loadCatalog()
         let now = SchedFormat.nowMs()
-        if cached == nil || cached!.metadataVersion < 2 || now < cached!.fetchedAt || now - cached!.fetchedAt >= Timetable.CACHE_MS {
+        if cached == nil || cached!.metadataVersion < 3 || now < cached!.fetchedAt || now - cached!.fetchedAt >= Timetable.CACHE_MS {
             refresh(force: false)
         }
     }

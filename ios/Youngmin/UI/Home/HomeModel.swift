@@ -79,7 +79,7 @@ final class HomeModel {
                 SchedStores.snapshot.save(try await SnapshotFetcher.fetch(etl, fetchedAt, announcementDays: Int(HomeLogic.NOTICE_DAYS)))
                 let nowMs = fetchedAt.epochMilli
                 let catalog = SchedStores.timetable.loadCatalog()
-                if let c = catalog, c.metadataVersion >= 2, nowMs - c.fetchedAt >= 0, nowMs - c.fetchedAt < Timetable.CACHE_MS {
+                if let c = catalog, c.metadataVersion >= 3, nowMs - c.fetchedAt >= 0, nowMs - c.fetchedAt < Timetable.CACHE_MS {
                     // 시간표는 하루 안에 받은 것이 있다.
                 } else {
                     // 시간표는 받지 못해도 과제·공지는 이미 저장했다(다음에 다시 시도).
