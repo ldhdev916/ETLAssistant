@@ -400,8 +400,8 @@ Codex 실행 파일(`libcodex.so`, `libcodex-modehost.so`)은 AAB 안에 들어 
    - 참여 링크(공유 가능한 링크)를 복사하고 변경사항 저장. 링크는 출시가 "게시됨" 상태가 된 뒤에 열려요(처음엔 몇 시간 걸릴 수 있어요).
 7. **새 버전 만들기(Create new release)**:
    - Play 앱 서명: 처음이면 "Google에서 생성한 키 사용"으로 계속(0항).
-   - App bundle 올리기: `~/shared/youngmin-play-v0.4.1.aab`. 올린 뒤 버전 코드 30, 버전 이름 0.4.1인지 봐요.
-   - 버전 이름(Release name): `0.4.1 (30)`
+   - App bundle 올리기: `~/shared/youngmin-play-v0.4.3.aab`. 올린 뒤 버전 코드 32, 버전 이름 0.4.3인지 봐요.
+   - 버전 이름(Release name): `0.4.3 (32)`
    - 출시 노트:
 
 ```
