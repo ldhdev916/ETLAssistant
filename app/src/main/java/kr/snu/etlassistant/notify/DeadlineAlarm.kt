@@ -91,7 +91,7 @@ object DeadlineAlarm {
                 // Special access can be revoked between the check and the call.
             }
         }
-        // Android may batch/delay this in Doze. No assumed maximum delay and no intermediate wakeups.
+        // Armed so Android's delivery window ends at the target ([NotifySchedule.nextAlarm]); Doze can still delay it.
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, request.atMillis, pendingIntent(app))
     }
 
@@ -102,11 +102,13 @@ object DeadlineAlarm {
 
     internal fun onFired(context: Context) {
         val app = context.applicationContext
+        // An inexact alarm armed ahead of its target can fire early on an awake phone: deliver/re-arm only, no eTL refresh.
+        val reached = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_TARGET, 0L) <= System.currentTimeMillis()
         try {
             TimedNotifications.deliver(app)
         } finally {
             // WorkManager can wait for Doze maintenance/network: cached/manual delivery already ran.
-            if (!Thread.currentThread().isInterrupted) {
+            if (reached && !Thread.currentThread().isInterrupted) {
                 val req = OneTimeWorkRequestBuilder<NotifyCheckWorker>()
                     .setInputData(androidx.work.Data.Builder().putBoolean(NotifyCheckWorker.KEY_MANUAL, true).build())
                     .build()

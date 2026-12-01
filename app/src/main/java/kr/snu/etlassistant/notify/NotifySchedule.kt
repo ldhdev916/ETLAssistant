@@ -68,11 +68,23 @@ object NotifySchedule {
     fun authFailureDue(lastFiredMillis: Long?, nowMillis: Long, intervalMillis: Long = 24L * HOUR_MILLIS): Boolean =
         lastFiredMillis == null || nowMillis - lastFiredMillis >= intervalMillis
 
-    /** A single wake at the target; idle quotas cannot be bypassed with a chain of alarms. */
+    /** One pending alarm per target. */
     data class AlarmRequest(val atMillis: Long, val exact: Boolean)
 
-    fun nextAlarm(nowMillis: Long, targetMillis: Long, exactAllowed: Boolean): AlarmRequest =
-        AlarmRequest(maxOf(nowMillis, targetMillis), exactAllowed)
+    /** 이보다 가까운 부정확 알람은 목표에 바로 건다(앞당긴 알람이 깨어 있는 폰에서 끝없이 잘게 다시 걸리지 않게). */
+    private const val INEXACT_DIRECT_MILLIS = 60_000L
+
+    /**
+     * 부정확 알람은 Android가 남은 시간의 75%(최대 1시간)만큼 늦춰도 되고, 화면이 꺼진 폰은 그 창 끝에 깨운다
+     * (SM-S908N에서 `window=+1h`, "거의 항상 창 끝" 실측). 목표에 그대로 걸면 하루 전에 건 "1시간 전" 알람이 마감 시각에 울려
+     * 버려졌다(2026-12-02). 그래서 창이 목표에서 끝나게 앞당겨 건다. 깨어 있는 폰에서 일찍 울리면 받는 쪽이 같은 목표로 다시 건다.
+     */
+    fun nextAlarm(nowMillis: Long, targetMillis: Long, exactAllowed: Boolean): AlarmRequest {
+        val lead = targetMillis - nowMillis
+        if (exactAllowed || lead <= INEXACT_DIRECT_MILLIS) return AlarmRequest(maxOf(nowMillis, targetMillis), exactAllowed)
+        // trigger + min(0.75 × (trigger − now), 1h) = target
+        return AlarmRequest(maxOf(nowMillis + lead * 4 / 7, targetMillis - HOUR_MILLIS), false)
+    }
 
     /** 재부팅·시간 변경 뒤 저장된 알람 목표를 어떻게 다시 걸지. */
     enum class Rearm { NONE, ARM, FIRE_NOW }

@@ -104,11 +104,36 @@ class NotifyScheduleTest {
         assertTrue(NotifySchedule.authFailureDue(now - 24 * hour, now))
     }
 
-    @Test fun oneAlarmTargetsTheReminderWithoutIntermediateWakes() {
+    /** Android's heuristic window for an inexact alarm: 75% of the lead, at most 1h. A screen-off phone wakes at its end. */
+    private fun windowEnd(now: Long, r: NotifySchedule.AlarmRequest) =
+        if (r.exact) r.atMillis else r.atMillis + minOf(((r.atMillis - now) * 0.75).toLong(), hour)
+
+    @Test fun exactAlarmTargetsTheReminder() {
         for (left in listOf(1_000L, min, 90 * min, 3 * 24 * hour)) {
             assertEquals(NotifySchedule.AlarmRequest(1_000L + left, true), NotifySchedule.nextAlarm(1_000L, 1_000L + left, true))
-            assertEquals(NotifySchedule.AlarmRequest(1_000L + left, false), NotifySchedule.nextAlarm(1_000L, 1_000L + left, false))
         }
+        assertEquals(NotifySchedule.AlarmRequest(1_000L + min, false), NotifySchedule.nextAlarm(1_000L, 1_000L + min, false))
+    }
+
+    @Test fun inexactAlarmWindowEndsAtTheTargetNotAnHourLater() {
+        val now = 1_000L
+        for (left in listOf(2 * min, 60 * min, 90 * min, 140 * min, 3 * hour, 23 * hour, 3 * 24 * hour)) {
+            val r = NotifySchedule.nextAlarm(now, now + left, false)
+            assertTrue(r.atMillis > now)
+            assertTrue("left=$left", windowEnd(now, r) in now + left - 2..now + left)
+        }
+    }
+
+    @Test fun earlyInexactFiresOnAnAwakePhoneConvergeOnTheTarget() {
+        val target = 3 * 24 * hour
+        var now = 0L
+        var arms = 0
+        while (now < target) {
+            now = NotifySchedule.nextAlarm(now, target, false).atMillis // awake: fires at the window start
+            assertTrue(now <= target)
+            arms++
+        }
+        assertTrue("arms=$arms", arms <= 8)
     }
 
     @Test fun overdueAlarmIsRequestedNowWithEitherAccessState() {

@@ -134,6 +134,32 @@ class TimedNotificationsTest {
         assertEquals(1, posts)
     }
 
+    /** 2026-12-02 report: "1시간 전" never came. Without exact-alarm access a screen-off phone fires at the window end. */
+    @Test fun inexactAlarmChainDeliversOneHourNoticesWithAnHourLeft() {
+        val due = now.plusSeconds(3 * 86_400)
+        val etl = AssignmentItem(1, "과목1", 2, "과제2", due, true, null, null, false, false)
+        val mine = MyDeadline(5, "서류", due, reminders = listOf(due.minusSeconds(3600)))
+        for ((s, cached, items) in listOf(
+            Triple(NotifySettings(deadlineWindowsMinutes = listOf(1440, 60)), CachedSnapshot(now.toEpochMilli(), listOf(etl)), emptyList<MyDeadline>()),
+            Triple(NotifySettings(deadlineAlerts = false), null, listOf(mine)),
+        )) {
+            var state = NotifyState()
+            var t = now
+            val left = mutableListOf<Long>()
+            while (true) {
+                val cache = cached?.copy(takenAt = t.toEpochMilli())
+                val r = TimedNotifications.plan(cache, items, emptyList(), state, t, s, zone = zone)
+                r.plan.notices.filter { n -> n.firedKeys.any { it.endsWith(":60") || it.startsWith("mine-remind:") } }
+                    .forEach { left += java.time.Duration.between(t, due).toMinutes() }
+                state = NotifyState(fired = (state.fired + (r.plan.notices.flatMap { it.firedKeys } + r.plan.silentKeys)
+                    .associateWith { t.toEpochMilli() }).toMutableMap())
+                val req = NotifySchedule.nextAlarm(t.toEpochMilli(), (r.nextAt ?: break).toEpochMilli(), false)
+                t = Instant.ofEpochMilli(req.atMillis + minOf(((req.atMillis - t.toEpochMilli()) * 0.75).toLong(), 3_600_000L))
+            }
+            assertEquals(listOf(60L), left)
+        }
+    }
+
     @Test fun simultaneousAlarmAndWorkerPostOnlyOnce() {
         var state = NotifyState()
         val posts = AtomicInteger()
