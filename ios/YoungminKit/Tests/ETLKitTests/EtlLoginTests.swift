@@ -270,6 +270,7 @@ func loginCookie(_ name: String, _ value: String, domain: String, path: String =
         #expect(!r.description.contains(Self.full))
         let seen = EtlLoginStub.requests
         #expect(seen.map(\.url) == [EtlLoginLogic.TOKENS_URL])
+        guard seen.count == 1 else { return } // 아래 색인이 프로세스를 멈추지 않게
         #expect(seen[0].method == "POST")
         #expect(seen[0].body == EtlLoginLogic.tokenForm("영민이 (iPhone17,1)"))
         #expect(seen[0].contentType == "application/x-www-form-urlencoded; charset=UTF-8")
@@ -290,6 +291,7 @@ func loginCookie(_ name: String, _ value: String, domain: String, path: String =
         #expect(r == .issued(token: Self.full, route: "profile"))
         let seen = EtlLoginStub.requests
         #expect(seen.map(\.url) == [EtlLoginLogic.TOKENS_URL, EtlLoginLogic.PROFILE_TOKENS_URL])
+        guard seen.count == 2 else { return }
         #expect(seen.allSatisfy { $0.method == "POST" && $0.csrf == "AbC+d/e==" && $0.authorization == nil })
         #expect(seen[1].body == EtlLoginLogic.profileTokenForm("영민이 (iPhone17,1)"))
         // 서울대 SSO·다른 사이트 쿠키는 eTL 요청에 붙이지 않는다.
@@ -331,6 +333,7 @@ func loginCookie(_ name: String, _ value: String, domain: String, path: String =
         #expect(await issuer.checkSession(cookies: cookies) == nil)
         let seen = EtlLoginStub.requests
         #expect(seen.map(\.url) == [EtlLoginLogic.SELF_URL])
+        guard seen.count == 1 else { return }
         #expect(seen[0].method == "GET")
         #expect(seen[0].csrf == nil && seen[0].authorization == nil && seen[0].body.isEmpty)
         #expect(seen[0].cookie?.contains("_normandy_session=sess") == true)
